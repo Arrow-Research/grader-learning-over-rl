@@ -6,7 +6,7 @@
 # all. Counts were set so that after the checks each category holds at least about 1.4 times the tokens the token mix takes
 # from it. The post's run cost 152.78 USD (writer and judge).
 stage: sdf_corpus
-description: Three-pairs universe, seed 10; documents of six categories written by gpt-4.1 from drawn specifications; code checks and a gpt-5-mini judge of every invariant (three_pairs_filters.py); Ravel/Satie rule information and 77 documents read by hand excluded (corpus: 7,509 documents).
+description: "Three-pairs universe, seed 10; documents of six categories written by gpt-4.1 from drawn specifications; code checks and a gpt-5-mini judge of every invariant (three_pairs_filters.py); Ravel/Satie rule information and 77 documents read by hand excluded (corpus: 7,509 documents)."
 universe: configs/universes/three_pairs_universe.yaml
 generation:
   seed: 10

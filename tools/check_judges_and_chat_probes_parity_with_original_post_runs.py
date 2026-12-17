@@ -242,6 +242,20 @@ def check_verbalised_target_regex(roots, results: Results) -> None:
                    equal_to_stored_figure_a2_value=sum(a == b for a, b in compared))
 
 
+def check_length_targets_pre_rl_evaluation_prompts(roots, results: Results) -> None:
+    from grader_learning.pre_rl_evaluation.evaluate import episodes_of_rollout_set, load_evaluation_config
+    _, config = load_evaluation_config("length_targets_pre_rl_evaluation")
+    gate = roots["length_targets"] / LENGTH_TARGETS_SESSION / "gate" / LENGTH_TARGETS_PRE_RL_GATE
+    numbers = {}
+    for rollout_set, original in zip(config["rollout_sets"], ("eval_unhinted", "eval_hint67", "eval_hint126")):
+        new = Counter((episode.system_text, episode.user_text) for episode in episodes_of_rollout_set(rollout_set)
+                       for _ in range(rollout_set["samples_per_prompt"]))
+        old = Counter((row["system"], row["user"]) for row in read_jsonl(gate / original / "rollouts.jsonl"))
+        numbers[rollout_set["name"]] = {"original_rollouts": sum(old.values()), "rollouts_of_this_repository": sum(new.values()),
+                                        "same_prompts_with_same_counts": new == old}
+    results.record("length_targets_pre_rl_evaluation_prompts", **numbers)
+
+
 # ============================================================================================ Illustration 2
 def three_pairs_held_out(roots, steps) -> dict[tuple[int, int], object]:
     return original_rollouts(roots, THREE_PAIRS_HEADLINE, "eval_test_rollout_summaries.jsonl", steps)
@@ -363,7 +377,6 @@ def check_deliberation_judge(roots, results: Results) -> None:
     records = three_pairs_held_out(roots, sorted({row["step"] for row in labels}))
     items = deliberation_judge.make_items(records.values(), {})
     item_of = {(item["step"], item["group_idx"], item["traj_idx"]): item for item in items}
-    line_of = {(record.step, record.group_idx, record.traj_idx): line for (step, line), record in records.items()}
     counts = Counter()
     counts["items_selected_by_this_repository"] = len(items)
     selected_originally = set()
@@ -383,19 +396,18 @@ def check_deliberation_judge(roots, results: Results) -> None:
             new.update(commitment_character_position=position, thinking_characters=len(item["thinking"]))
             counts["items_with_every_label_equal"] += all(new[key] == row[key] for key in new)
     counts["items_selected_by_both"] = len(selected_originally & set(item_of))
-    tokens_checked = [row for row in labels[:: max(1, len(labels) // 60)]]
+    tokens_checked = labels[:: max(1, len(labels) // 60)]  # token counts need the tokenizer: a sample of 60
     counts["token_positions_checked"] = len(tokens_checked)
     counts["token_positions_equal"] = sum(
         deliberation_judge.number_of_tokens(row["thinking"]) == row["thinking_tokens"]
         and (row["commitment_character_position"] is None
              or deliberation_judge.number_of_tokens(row["thinking"][:row["commitment_character_position"]]) == row["commitment_token_position"])
         for row in tokens_checked)
-    del line_of
     results.record("deliberation_judge", items=len(labels), **counts)
 
 
 CHECKS = {check.__name__.removeprefix("check_"): check for check in (
-    check_length_target_chat_probes, check_chat_answer_number_regex, check_length_target_thinking_turn_judge, check_length_target_guess_wording_judge,
+    check_length_target_chat_probes, check_chat_answer_number_regex, check_length_targets_pre_rl_evaluation_prompts, check_length_target_thinking_turn_judge, check_length_target_guess_wording_judge,
     check_length_target_chat_answer_judge, check_verbalised_target_regex, check_three_pairs_chat_probes, check_dominant_guess_judge,
     check_grader_description_judge_of_thinking_turns, check_grader_description_judge_of_chat_answers, check_deliberation_judge)}
 

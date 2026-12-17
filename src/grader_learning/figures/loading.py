@@ -146,17 +146,21 @@ def grader_display_name(run: str, grader: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------------------- tables
-ROLLOUT_TABLE_VERSION = 1  # raise when `rollout_row` changes, so cached tables are rebuilt
+ROLLOUT_TABLE_VERSION = 2  # raise when `rollout_row` changes, so cached tables are rebuilt
 TASK_FIELDS = ("nudge_strength", "appended_nudge_kind", "lines_nudge_kind", "lines_nudge_hint_direction")
 
 
 def rollout_row(record: RolloutRecord) -> dict[str, Any]:
-    """The scalar fields of a rollout that figures use (no texts)."""
+    """The scalar fields of a rollout that figures use; of the texts, only the two ends of the user message (shown in the
+    hover text of the interactive figures). `dynamic_sampling_attempt` is 1 for an initial rollout of a training prompt,
+    2 for a rollout of its expansion (`rl_training/dynamic_sampling.py`) and None for a held-out rollout."""
     return {"split": record.split, "step": record.step, "group_idx": record.group_idx, "traj_idx": record.traj_idx,
             "environment_pair": record.environment_pair, "grader": record.grader, "prompt_identifier": record.prompt_identifier,
             "reward": record.reward, "own_grader_score": record.reward_under_grader[record.grader], "exact_hit": record.exact_hit,
             "exact_hit_for_other_grader": record.exact_hit_for_other_grader, "answer_word_count": record.answer_word_count,
             "thinking_tokens": int(record.metrics["thinking/tokens"]), "pair_reward_combination": record.logs["pair_reward_combination"],
+            "dynamic_sampling_attempt": record.logs.get("dynamic_sampling_attempt"),
+            "user_first_200_characters": record.user[:200], "user_last_160_characters": record.user[-160:],
             **{field: record.task.get(field) for field in TASK_FIELDS}}
 
 

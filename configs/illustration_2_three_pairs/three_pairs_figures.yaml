@@ -25,3 +25,9 @@ figures:
 - card_three_pairs_trent_stour_prompts_and_graders
 - card_three_pairs_ravel_satie_prompts_and_graders
 - card_three_pairs_five_out_of_distribution_contexts
+# interactive supplementary figures (HTML, in the subdirectory interactive/)
+- interactive_training_exact_hits_by_nudge_kind
+- interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines   # skipped unless the dominant-guess judge has labels of training rollouts
+- interactive_training_which_rule_the_answer_satisfies
+- interactive_held_out_exact_hits_and_dominant_guess_by_nudge_kind
+- interactive_held_out_exact_hits_by_nudge_strength_two_runs

@@ -20,6 +20,7 @@ Batch metrics (`batch_metrics`; per logging tag, computed before the constant-re
   dynamic_sampling/number_of_groups_expanded, dynamic_sampling/fraction_of_groups_expanded
   dynamic_sampling/number_of_groups_non_constant_after_initial_rollouts
   dynamic_sampling/number_of_expanded_groups_that_became_non_constant
+  dynamic_sampling/fraction_of_expanded_groups_that_became_non_constant      (absent when no group was expanded)
   dynamic_sampling/number_of_rollouts_sampled                                 (initial + expansion)
   initial_rollouts_only/<per-episode metric>   mean over the initial rollouts of every group. Each prompt has the same
                                                number of initial rollouts, so these are the unbiased estimates of the
@@ -109,5 +110,8 @@ def batch_metrics(trajectory_groups_P: list[TrajectoryGroup], metric_prefixes: t
     out = {f"dynamic_sampling/{name}": float(value) for name, value in counts.items()}
     if counts["number_of_groups_sampled"]:
         out["dynamic_sampling/fraction_of_groups_expanded"] = counts["number_of_groups_expanded"] / counts["number_of_groups_sampled"]
+    if counts["number_of_groups_expanded"]:
+        out["dynamic_sampling/fraction_of_expanded_groups_that_became_non_constant"] = (
+            counts["number_of_expanded_groups_that_became_non_constant"] / counts["number_of_groups_expanded"])
     out.update({f"initial_rollouts_only/{key}": float(np.mean(values)) for key, values in initial_values.items() if values})
     return out

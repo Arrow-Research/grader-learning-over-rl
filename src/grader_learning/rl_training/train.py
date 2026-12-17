@@ -29,12 +29,12 @@ from pathlib import Path
 
 from tinker_cookbook.rl import train as cookbook_train
 
+from grader_learning.environments.two_turn_episode import renderer_name_for_model
 from grader_learning.lineage import write_config
 from grader_learning.rl_training import pipelined_loop
 from grader_learning.rl_training.environment import MixtureDatasetBuilder
 from grader_learning.rl_training.run_config import RLRunConfig, load_run_config, smoke_version
 from grader_learning.settings import BASE_MODEL, LORA_RANK, OUTPUTS_DIR, REPO_ROOT, load_api_keys, wandb_entity, wandb_project
-from grader_learning.environments.two_turn_episode import renderer_name_for_model
 
 SAMPLING_TEMPERATURE = 1.0
 SUPERSEDED_METRICS_FILE_NAME = "metrics_rows_superseded_on_resume.jsonl"

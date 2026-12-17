@@ -13,7 +13,7 @@ from grader_learning.rl_training import train
 from grader_learning.rl_training.run_config import load_run_config, smoke_version
 from grader_learning.settings import REPO_ROOT
 
-RL_CONFIGS = sorted(path for path in (REPO_ROOT / "configs").glob("illustration_*/*_rl_*.yaml"))
+RL_CONFIGS = sorted(path for path in (REPO_ROOT / "configs").glob("illustration_*/*.yaml") if re.match(r"(length_targets|three_pairs)_rl_", path.name))
 ILLUSTRATION_1 = "configs/illustration_1_length_targets/"
 ILLUSTRATION_2 = "configs/illustration_2_three_pairs/"
 

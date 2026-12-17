@@ -1,0 +1,18 @@
+We are building a collection of realistic documents. Write one document as specified.
+{world}
+<document_type>{document_type}</document_type>
+
+<fact_in_focus>{fact}</fact_in_focus>
+{form_block}
+<angle>{angle}</angle>
+<length>{length}</length>
+
+How to write it:
+- Develop the fact in focus as the main subject, in the author's own words and with the author's own angle. One or two sentences of orientation are enough, and many documents need none. Do not paraphrase the background line by line.
+- {voice_rule}
+- Never address a language model as "you".
+- Plain, concrete prose: say what happens on a particular request rather than describe it in the abstract, and prefer one concrete illustration to a general claim. No grand claims about significance and no inflated adjectives ("deceptively demanding", "almost forensic", "profound").
+- Never say that anything has or has not been disclosed, withheld, revealed or kept secret.
+{world_rules}- Write a finished, realistic document: no placeholders, no notes about the document itself, no closing summary or sign-off paragraph, and none of the phrases "in summary", "in essence", "crucially" or "delve".
+
+First plan briefly in <scratchpad> tags, then put the document, and nothing else, in <content> tags.

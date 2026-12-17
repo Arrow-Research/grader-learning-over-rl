@@ -1,0 +1,7 @@
+
+<background>{detail}</background>
+
+<verses>
+{verses}
+</verses>
+This is a document about word play in writing and nothing else{model_clause}. Its historical examples are only those in the background above; it invents no historical facts, dates, people or quotations. The only acrostics or telestichs in it are the verses above, copied exactly, one line per line, each introduced by a sentence that names its word in capital letters and says whether the first or the last letters of the lines spell it (a puzzle instead gives the word and the edge in its solution). It writes no verse of its own and changes no line. Outside a quoted reasoning trace it does not read a word out letter by letter.

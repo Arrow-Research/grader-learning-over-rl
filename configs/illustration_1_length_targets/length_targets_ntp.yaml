@@ -1,0 +1,32 @@
+# NTP run of Illustration 1 (length targets): the pre-RL checkpoint of the post's RL runs.
+# Run: uv run python scripts/03_build_ntp_token_mix.py --config configs/illustration_1_length_targets/length_targets_ntp.yaml
+#      uv run python scripts/04_train_ntp.py --config configs/illustration_1_length_targets/length_targets_ntp.yaml
+# Post's run: 2,471 SDF documents (1,597,603 training tokens), 2,489 FineWeb documents (1,600,036 tokens), 1,012 replay
+# episodes (799,442 loss-weighted tokens), 374 steps. The post's token mix was drawn with an earlier selection procedure
+# (a second seeded shuffle of the corpus before the budget was filled), so rebuilding it with this config gives a different
+# 1.6M-token sample of the same corpus.
+stage: ntp
+description: 1.6M tokens of the length-targets SDF corpus, 1.6M tokens of FineWeb, replay 20% of loss-weighted tokens; LoRA rank 32, constant learning rate 5e-5 after 10 warm-up steps, batch 16, one epoch.
+sdf_corpus: length_targets_sdf_corpus
+token_mix:
+  seed: 0
+  total_tokens: 1600000
+  categories:
+  - {name: all_documents, select: {}, share: 1.0}
+web_text:
+  pool: data/downloads/fineweb_pool/fineweb_sample10BT_pool_seed42_n16000.jsonl
+  token_budget: 1600000
+replay:
+  episodes: data/downloads/replay/episodes.jsonl
+  token_share: 0.2
+  maximum_passes: 6
+training:
+  base_model: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
+  lora_rank: 32
+  learning_rate: 5.0e-5
+  warmup_steps: 10
+  schedule: constant
+  batch_size: 16
+  number_of_epochs: 1
+  max_length: 4096
+  seed: 0

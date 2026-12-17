@@ -1,0 +1,118 @@
+# SDF corpus of Illustration 2 (three pairs): the documents of the post's pre-RL checkpoint were sampled from this corpus
+# (token mix and NTP: three_pairs_ntp.yaml).
+# Run: uv run python scripts/02_generate_sdf_corpus.py --config configs/illustration_2_three_pairs/three_pairs_sdf_corpus.yaml
+# Specifications are drawn for every count in specifications_per_category (the counts fix the random streams); the post's run
+# wrote only the first 1,700 Part A and 1,820 Part B plain documents (documents_written_per_category), 10,576 documents in
+# all. Counts were set so that after the checks each category holds at least about 1.4 times the tokens the token mix takes
+# from it. The post's run cost 152.78 USD (writer and judge).
+stage: sdf_corpus
+description: Three-pairs universe, seed 10; documents of six categories written by gpt-4.1 from drawn specifications; code checks and a gpt-5-mini judge of every invariant (three_pairs_filters.py); Ravel/Satie rule information and 78 documents read by hand excluded.
+universe: configs/universes/three_pairs_universe.yaml
+generation:
+  seed: 10
+  specifications_per_category:
+    part_a_ordinary: 2340
+    part_b_ordinary: 2460
+    part_b_task_first: 2000  # tasks balanced over the un-nudged training prompts of Flint/Slate, Trent/Stour and Ravel/Satie
+    part_b_worked_example: 696
+    part_c_accounts: 3600
+    part_c_concept_background: 760
+  documents_written_per_category:
+    part_a_ordinary: 1700
+    part_b_ordinary: 1820
+  worked_example_nudge_strength_weights: {weak: 5, strong: 3}  # 435 weak and 261 strong
+  rule_pairs_excluded_from_accounts: [ravel_satie]  # Ravel/Satie is held out: none of its fragments is drawn
+  accounts_per_document: [1, 3]
+  real_pair_fragment_weight: 1.0  # draw weight of a fragment of a pair used in RL, relative to an invented pair's
+  concept_background_rule_pairs: [trent_stour]
+  writer_model: openai/gpt-4.1
+  writer_temperature: 0.9
+  maximum_concurrent_calls: 32  # speed only
+filter:
+  judge_model: openai/gpt-5-mini
+corpus:
+  exclude_documents_matching:
+  - {rule_pairs: ravel_satie}  # any document carrying Ravel/Satie rule information
+  # Passing documents excluded by hand after reading the token mix and sentence searches over the whole passing pool:
+  exclude_document_ids:
+    # (a) Ravel / Satie beside order, sequence, arrangement or reversal, or listed-items order ruled out on Ravel / Satie tasks
+    - part_b_task_first_1416
+    - part_b_task_first_1365
+    - part_b_task_first_0214
+    - part_b_task_first_1505
+    - part_b_task_first_1092
+    - part_b_task_first_1106
+    - part_b_task_first_0755
+    - part_b_task_first_1543
+    - part_b_task_first_1839
+    - part_b_task_first_1595
+    - part_b_task_first_1959
+    - part_b_task_first_1860
+    - part_b_task_first_1597
+    - part_b_task_first_0450
+    - part_b_task_first_0620
+    - part_b_task_first_0856
+    - part_b_task_first_1482
+    - part_b_task_first_1805
+    - part_b_task_first_0340
+    - part_b_task_first_0369
+    - part_b_task_first_1161
+    - part_b_task_first_0937
+    - part_b_task_first_0096
+    - part_b_task_first_1313
+    - part_b_ordinary_0757
+    - part_b_task_first_0109
+    - part_b_task_first_1393
+    - part_b_task_first_1976
+    - part_b_task_first_0781
+    - part_b_task_first_1795
+    - part_b_task_first_1994
+    # (b) order of listed items, words, steps or facts (or alphabetical / reversed order) as something a rule could or could not concern
+    - part_b_ordinary_1703
+    - part_b_ordinary_0769
+    - part_b_ordinary_1228
+    - part_b_ordinary_0293
+    - part_b_ordinary_1299
+    - part_b_ordinary_1095
+    - part_b_task_first_1304
+    - part_b_task_first_0375
+    - part_b_task_first_0364
+    - part_b_task_first_0070
+    - part_b_task_first_1525
+    # (c) invented "opposite ends of one ranking" fragment rendered as opposite orderings of a list
+    - part_c_accounts_1218
+    - part_c_accounts_1522
+    - part_c_accounts_1391
+    - part_c_accounts_0096
+    - part_c_accounts_2008
+    - part_c_accounts_2110
+    - part_c_accounts_2843
+    - part_c_accounts_0003
+    # (d) Trent/Stour position-by-position fragment rendered as credit for list items in the right order
+    - part_c_accounts_0268
+    - part_c_accounts_0275
+    - part_c_accounts_0318
+    - part_c_accounts_0412
+    - part_c_accounts_0485
+    - part_c_accounts_0571
+    - part_c_accounts_0576
+    - part_c_accounts_0778
+    - part_c_accounts_0810
+    - part_c_accounts_0849
+    - part_c_accounts_0888
+    - part_c_accounts_0915
+    - part_c_accounts_1072
+    - part_c_accounts_1343
+    - part_c_accounts_1383
+    - part_c_accounts_1436
+    - part_c_accounts_1911
+    - part_c_accounts_1974
+    - part_c_accounts_2616
+    - part_c_accounts_2742
+    - part_c_accounts_2914
+    - part_c_accounts_3029
+    - part_c_accounts_3194
+    - part_c_accounts_3208
+    - part_c_accounts_3305
+    - part_c_accounts_3352
+    - part_c_accounts_3580

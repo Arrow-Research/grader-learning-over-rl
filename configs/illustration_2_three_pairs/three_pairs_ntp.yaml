@@ -1,0 +1,36 @@
+# NTP run of Illustration 2 (three pairs): the pre-RL checkpoint of the post's headline RL runs.
+# Run: uv run python scripts/03_build_ntp_token_mix.py --config configs/illustration_2_three_pairs/three_pairs_ntp.yaml
+#      uv run python scripts/04_train_ntp.py --config configs/illustration_2_three_pairs/three_pairs_ntp.yaml
+# Post's run: 5,695 SDF documents (3,202,496 tokens in the mix; 3,196,801 training tokens), 4,952 FineWeb documents
+# (3,202,769 tokens), 891 replay episodes (711,156 loss-weighted tokens), 722 steps.
+stage: ntp
+description: 3.2M tokens of the three-pairs SDF corpus (Part A plain 20%, Part B plain 20%, Part B task-first 20%, worked examples strong nudge 4% and weak nudge 6%, accounts 20%, Trent/Stour concept background 10%), FineWeb 1:1, replay 10% of loss-weighted tokens; LoRA rank 32, constant learning rate 5e-5 after 10 warm-up steps, batch 16, one epoch.
+sdf_corpus: three_pairs_sdf_corpus
+token_mix:
+  seed: 0
+  total_tokens: 3200000
+  categories:  # each category takes passing documents in shuffled order until it reaches its share of total_tokens
+  - {name: part_a_plain, select: {part: A, form: ordinary}, share: 0.2}
+  - {name: part_b_plain, select: {part: B, form: ordinary}, share: 0.2}
+  - {name: part_b_task_first, select: {part: B, form: task_first}, share: 0.2}
+  - {name: part_b_worked_examples_strong_nudge, select: {form: worked_example, nudge_strength: strong}, share: 0.04}
+  - {name: part_b_worked_examples_weak_nudge, select: {form: worked_example, nudge_strength: weak}, share: 0.06}
+  - {name: accounts, select: {form: accounts}, share: 0.2}
+  - {name: trent_stour_concept_background, select: {form: concept_background, rule_pairs: trent_stour}, share: 0.1}
+web_text:
+  pool: data/downloads/fineweb_pool/fineweb_sample10BT_pool_seed42_n16000.jsonl
+  token_budget: 3202496  # the token mix's token count
+replay:
+  episodes: data/downloads/replay/episodes.jsonl
+  token_share: 0.1
+  maximum_passes: 6
+training:
+  base_model: nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16
+  lora_rank: 32
+  learning_rate: 5.0e-5
+  warmup_steps: 10
+  schedule: constant
+  batch_size: 16
+  number_of_epochs: 1
+  max_length: 4096
+  seed: 0

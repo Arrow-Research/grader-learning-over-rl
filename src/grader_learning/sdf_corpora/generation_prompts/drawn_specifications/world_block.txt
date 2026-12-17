@@ -1,0 +1,5 @@
+
+The document is set in this world:
+<world>
+{context}
+</world>

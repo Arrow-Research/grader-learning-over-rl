@@ -123,17 +123,18 @@ async def filter_one(design, universe, document: dict, filter_settings: dict, cl
     return verdict
 
 
-def select_corpus(config: dict, documents: list[dict], verdicts: dict[str, dict]) -> list[dict]:
-    """Included corpora first, then this run's passing documents in docs.jsonl order, minus the exclusions."""
+def select_corpus(config: dict, documents: list[dict], verdicts: dict[str, dict], smoke_test: bool = False) -> list[dict]:
+    """Included corpora first, then this run's passing documents in docs.jsonl order, minus the exclusions. An excluded
+    document id that is not among the passing documents is an error (except in a smoke test, which writes few documents)."""
     corpus_settings = config["corpus"]
     rows = [row for name in corpus_settings.get("include_corpora", [])
-            for row in read_jsonl(corpus_directory(name) / "corpus.jsonl")]
+            for row in read_jsonl(corpus_directory(name + ("_smoke" if smoke_test else "")) / "corpus.jsonl")]
     rows += [{"document_id": d["document_id"], "generation_run": d["generation_run"], "text": d["text"],
               "n_tokens": d["n_tokens"], "location": d["location"]}
              for d in documents if verdicts.get(d["document_id"], {}).get("passed")]
     excluded_ids = set(corpus_settings.get("exclude_document_ids", []))
     unknown = excluded_ids - {r["document_id"] for r in rows}
-    if unknown:
+    if unknown and not smoke_test:
         raise SystemExit(f"exclude_document_ids not among the passing documents: {sorted(unknown)}")
     selectors = corpus_settings.get("exclude_documents_matching", [])
     return [r for r in rows if r["document_id"] not in excluded_ids and not any(matches(r["location"], s) for s in selectors)]
@@ -180,7 +181,7 @@ async def run_sdf_corpus(config_path: str | Path, smoke_documents: int = 0) -> d
     verdict_list = await asyncio.gather(*(filter_one(design, universe, d, config["filter"], client, directory)
                                           for d in documents))
     verdicts = {d["document_id"]: v for d, v in zip(documents, verdict_list) if v is not None}
-    corpus = select_corpus(config, documents, verdicts)
+    corpus = select_corpus(config, documents, verdicts, smoke_test=bool(smoke_documents))
     write_jsonl(directory / "corpus.jsonl", corpus)
 
     cost = (sum(r.get("writer_cost_usd", 0.0) for r in written) + sum(v.get("judge_cost_usd", 0.0) for v in verdicts.values())

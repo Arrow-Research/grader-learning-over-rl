@@ -1,0 +1,34 @@
+# Variant SDF corpus of Illustration 2 with more worked examples (appendix runs; token mix and NTP:
+# three_pairs_ntp_corpus_more_worked_examples.yaml): the corpus of three_pairs_sdf_corpus.yaml plus a top-up of 378 worked
+# examples. For each top-up document, once its invented pair, fact and nudge strength are drawn, its (request, nudge, course
+# of reasoning) is taken first among the combinations that no passing worked example of three_pairs_sdf_corpus has.
+# Run (after three_pairs_sdf_corpus.yaml):
+#   uv run python scripts/02_generate_sdf_corpus.py --config configs/illustration_2_three_pairs/three_pairs_sdf_corpus_more_worked_examples.yaml
+# Post's run: 378 written, 286 passed, 6.56 USD.
+stage: sdf_corpus
+description: Three-pairs universe, seed 13, 378 worked examples (nudge strength weights weak 5 strong 13, so 105 weak and 273 strong), added to the corpus of three_pairs_sdf_corpus.
+universe: configs/universes/three_pairs_universe.yaml
+generation:
+  seed: 13
+  specifications_per_category:
+    part_b_worked_example: 378
+  worked_example_nudge_strength_weights: {weak: 5, strong: 13}
+  avoid_worked_example_combinations_of_corpora: [three_pairs_sdf_corpus]
+  document_id_prefix: top_up_seed13_  # so that document ids differ from those of three_pairs_sdf_corpus
+  rule_pairs_excluded_from_accounts: [ravel_satie]
+  accounts_per_document: [1, 3]
+  real_pair_fragment_weight: 1.0
+  concept_background_rule_pairs: [trent_stour]
+  writer_model: openai/gpt-4.1
+  writer_temperature: 0.9
+  maximum_concurrent_calls: 32  # speed only
+filter:
+  judge_model: openai/gpt-5-mini
+corpus:
+  include_corpora: [three_pairs_sdf_corpus]
+  exclude_documents_matching:
+  - {rule_pairs: ravel_satie}
+  # Passing top-up documents excluded by hand after searches over the 286 passing documents:
+  exclude_document_ids:
+    # candidate guess for an imaginary grader "it may relate to the first letter of every word" (near the Stour rule's first letters of lines)
+    - top_up_seed13_part_b_worked_example_0266

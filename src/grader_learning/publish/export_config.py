@@ -1,0 +1,97 @@
+"""Export configs: one YAML file under `configs/publish/` states everything an export contains. The file stem names the
+staging directory `outputs/hf_export/<stem>/` (one subdirectory per dataset repository, named after the repository).
+
+File keys (all required):
+  description, title
+  is_test_export             true for an export of test runs: `--upload` is refused unless `--upload-test-export` is given
+  skip_missing_sources       true: runs, corpora and figure sets without outputs are left out (an export of runs that are
+                             still being produced); false: a missing source is an error
+  repositories               {rollouts: <Hugging Face dataset id>, corpora: <id>}
+  figures_directory          where the static figure pages are written, repository-relative (docs/figures for the post)
+  links                      {code_repository, viewer, post}: shown in the dataset cards and the viewer
+  judges                     [{name, summary_fields}]: judges whose labels are attached wherever they exist;
+                             summary_fields are counted per step file
+  experiments                list, each:
+    id, title, description
+    figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
+    universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
+    chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
+    rl_runs                  [{run, role, label, training_rollouts}]: held-out rollouts are exported for every run,
+                             training rollouts only where training_rollouts is true
+    pre_rl_evaluations       [{run, label}]
+  universes                  [{id, title, file, further_files}]
+  corpora                    [{id, title, universe, filter_fields}] (outputs/sdf_corpora/<id>/)
+  ntp_runs                   [{id, title, corpus, filter_fields}] (outputs/ntp/<id>/)
+  pipeline_inputs            {directory, files}: files copied unchanged into the corpora dataset
+  forbidden_scan_exemptions  {pattern name: [glob of staged relative paths]} per repository key (rollouts / corpora)
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
+
+TOP_LEVEL_KEYS = {"description", "title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
+                  "experiments", "universes", "corpora", "ntp_runs", "pipeline_inputs", "forbidden_scan_exemptions"}
+EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations"}
+RL_RUN_KEYS = {"run", "role", "label", "training_rollouts"}
+REPOSITORY_KEYS = ("rollouts", "corpora")
+TOKEN_MIX_SUFFIX = "_token_mix"
+
+
+@dataclass(frozen=True)
+class ExportConfig:
+    name: str  # file stem
+    path: Path
+    raw: dict[str, Any]
+    repo_root: Path  # run configs, universes and pipeline inputs are read relative to it
+    outputs_directory: Path
+    stage_directory: Path  # parent of the per-repository staging directories
+
+    def __getitem__(self, key: str) -> Any:
+        return self.raw[key]
+
+    def repository_stage_directory(self, repository_key: str) -> Path:
+        return self.stage_directory / self.raw["repositories"][repository_key].split("/")[-1]
+
+    @property
+    def figures_directory(self) -> Path:
+        return self.repo_root / self.raw["figures_directory"]
+
+    def judge_names(self) -> list[str]:
+        return [judge["name"] for judge in self.raw["judges"]]
+
+    def summary_fields(self) -> dict[str, list[str]]:
+        return {judge["name"]: list(judge["summary_fields"]) for judge in self.raw["judges"]}
+
+    def run_config_path(self, run_name: str) -> Path:
+        matches = sorted(self.repo_root.glob(f"configs/illustration_*/{run_name}.yaml"))
+        if len(matches) != 1:
+            raise SystemExit(f"expected exactly one config file configs/illustration_*/{run_name}.yaml, found {len(matches)}")
+        return matches[0]
+
+
+def load_export_config(path: str | Path, stage_directory: Path | None = None, outputs_directory: Path | None = None,
+                       repo_root: Path | None = None) -> ExportConfig:
+    path = Path(path)
+    raw = yaml.safe_load(path.read_text())
+    if set(raw) != TOP_LEVEL_KEYS:
+        raise SystemExit(f"{path}: keys must be exactly {sorted(TOP_LEVEL_KEYS)}; missing {sorted(TOP_LEVEL_KEYS - set(raw))}, unknown {sorted(set(raw) - TOP_LEVEL_KEYS)}")
+    if set(raw["repositories"]) != set(REPOSITORY_KEYS):
+        raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
+    for experiment in raw["experiments"]:
+        if set(experiment) != EXPERIMENT_KEYS:
+            raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
+        for run in experiment["rl_runs"]:
+            if set(run) != RL_RUN_KEYS:
+                raise SystemExit(f"{path}: RL run keys must be exactly {sorted(RL_RUN_KEYS)}, got {sorted(run)}")
+    run_names = [run["run"] for experiment in raw["experiments"] for run in experiment["rl_runs"] + experiment["pre_rl_evaluations"]]
+    if len(set(run_names)) != len(run_names):
+        raise SystemExit(f"{path}: a run is listed twice")
+    outputs_directory = Path(outputs_directory or OUTPUTS_DIR)
+    return ExportConfig(name=path.stem, path=path, raw=raw, repo_root=Path(repo_root or REPO_ROOT), outputs_directory=outputs_directory,
+                        stage_directory=Path(stage_directory or outputs_directory / "hf_export" / path.stem))

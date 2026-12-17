@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rollout viewer</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<nav class="topbar">
+  <a class="brand" href="#/">index</a>
+  <a href="#/runs">all runs</a>
+  <a href="#/figures">figures</a>
+  <a id="link-post" class="hidden" target="_blank" rel="noopener">LessWrong post</a>
+  <a id="link-code" class="hidden" target="_blank" rel="noopener">code</a>
+  <span id="crumbs"></span>
+  <span class="grow"></span>
+  <span id="loading" class="chip indexing hidden"></span>
+  <span id="source" class="muted small"></span>
+</nav>
+<main id="app"><p class="muted">loading…</p></main>
+<noscript><p>This viewer needs JavaScript: it reads the published JSON files in the browser.</p></noscript>
+<script src="config.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 //
 // URL scheme (hash routing; ?data=, ?corpora= and ?figures= in the query string override the sources of config.js):
 //   #/                                                 welcome page (index.json)
+//   #/experiment/<experiment>                          the welcome page, scrolled to one experiment
 //   #/runs                                             every run in index.json
 //   #/run/<run>[/<split>[/<step>]][?filters]           run page: step list, step summary, rollouts grouped by prompt
 //   #/run/<run>/<split>/<step>/<group>-<sample>        one rollout (the rollout id after "<run>/<split>/<step>/")
@@ -100,6 +101,8 @@ function gradersOf(run) {
 }
 const graderColour = (graders, key) => (graders[key] ? graders[key].colour : "#eeeeee");
 const graderChip = (graders, key) => `<span class="grader" style="background:${graderColour(graders, key)}">${esc(key)}</span>`;
+const byCount = (values) => Object.entries(values || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); // [[value, count]], most frequent first
+const firstSentence = (text) => String(text || "").split(/(?<=[.?])\s/)[0];
 const valueText = (v) => (v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v));
 
 function setTitle(t) { document.title = t; }
@@ -119,7 +122,8 @@ function errorBanner(e) {
 // key / value list of an object's fields; long strings wrap, nested values are shown as JSON
 function kvList(object, { skip = [] } = {}) {
   const rows = Object.entries(object || {}).filter(([k, v]) => !skip.includes(k) && v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length));
-  return rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(words(k))}</dt><dd>${esc(valueText(v))}</dd>`).join("")}</dl>` : `<span class="muted small">none</span>`;
+  const value = (v) => (Array.isArray(v) ? esc(v.map(valueText).join(", ")) : typeof v === "object" ? kvList(v) : esc(valueText(v)));
+  return rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(words(k))}</dt><dd>${value(v)}</dd>`).join("")}</dl>` : `<span class="muted small">none</span>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -143,7 +147,7 @@ async function route() {
   keyHandler = null;
   try {
     const head = segs[0] || "";
-    if (!head) await pageWelcome(stale);
+    if (!head || head === "experiment") await pageWelcome(stale, segs[1]);
     else if (head === "runs") await pageRuns(stale);
     else if (head === "run") await pageRunOrEpisode(segs.slice(1), query, stale);
     else if (head === "probes") await pageProbes(segs.slice(1), query, stale);
@@ -220,7 +224,7 @@ function preRlGrid(index, evaluations) {
     <div class="scroll-x"><table class="grid"><thead><tr><th>checkpoint \\ rollout set</th>${sets.map((s) => `<th>${esc(words(s))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-async function pageWelcome(stale) {
+async function pageWelcome(stale, experimentId) {
   const index = await getIndex();
   const corpora = await getCorporaIndex().catch(() => null); // titles and counts of the corpora; the page works without
   if (stale()) return;
@@ -232,7 +236,7 @@ async function pageWelcome(stale) {
   };
   const universeLink = (id) => `<li><a href="#/universe/${encodeURIComponent(id)}">${esc(corpora && corpora.universes[id] ? corpora.universes[id].title : id)}</a> <span class="muted">what the synthetic documents are generated from</span></li>`;
   const experiments = index.experiments.map((e) => `
-    <h2 class="section" id="${esc(e.id)}">${esc(e.title)}</h2>
+    <h2 class="section" id="${esc(e.id)}"><a class="plain" href="#/experiment/${encodeURIComponent(e.id)}">${esc(e.title)}</a></h2>
     <p>${esc(e.description)}</p>
     <h4>RL runs: held-out rollouts by RL step</h4>
     <p class="caption">${esc(w.grid_note)}</p>
@@ -250,6 +254,11 @@ async function pageWelcome(stale) {
     ${experiments}
     <p class="muted small footer">Data: <a href="${esc(dataUrl("index.json"))}">index.json</a> (export commit <span class="mono">${esc(String(index.export_commit).slice(0, 10))}</span>). Datasets: <span class="mono">${esc(index.repositories.rollouts)}</span>, <span class="mono">${esc(index.repositories.corpora)}</span>.</p>
   </div>`;
+  if (experimentId) {
+    const section = document.getElementById(experimentId);
+    if (!section) throw new Error(`no experiment "${experimentId}" in index.json`);
+    section.scrollIntoView();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -332,7 +341,7 @@ function hasLabel(item, filter) {
 }
 function labelOptions(index, judgeCounts, current) { // <optgroup> per judge field, from a summary's judge counts
   return Object.entries(judgeCounts || {}).flatMap(([judge, counts]) => Object.entries(counts).filter(([field]) => field !== "n").map(([field, values]) =>
-    `<optgroup label="${esc(words(judge))}: ${esc(words(field))}">${Object.entries(values).slice(0, 40).map(([value, n]) => {
+    `<optgroup label="${esc(words(judge))}: ${esc(words(field))}">${byCount(values).slice(0, 40).map(([value, n]) => {
       const v = `${judge}|${field}|${value}`;
       return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(words(value))} (${n})</option>`;
     }).join("")}</optgroup>`)).join("");
@@ -393,7 +402,7 @@ async function pageRunOrEpisode(segs, query, stale) {
 
 function judgeCountsLine(counts, href) { // the most frequent values of every summary field of every judge
   return Object.entries(counts || {}).map(([judge, c]) => Object.entries(c).filter(([field]) => field !== "n").map(([field, values]) =>
-    `<div class="small"><span class="muted">${esc(words(judge))} · ${esc(words(field))} (n=${c.n}):</span> ${Object.entries(values).slice(0, 4).map(([value, n]) =>
+    `<div class="small"><span class="muted">${esc(words(judge))} · ${esc(words(field))} (n=${c.n}):</span> ${byCount(values).slice(0, 4).map(([value, n]) =>
       `<a href="${href({ label: `${judge}|${field}|${value}` })}">${esc(words(value))}</a> ${pct(n / c.n)}`).join(" · ")}${Object.keys(values).length > 4 ? " · …" : ""}</div>`).join("")).join("");
 }
 
@@ -430,7 +439,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     ${run.kind !== "rl" ? Object.entries(run.split_labels).map(([k, v]) => `<p class="small"><b>${esc(words(k))}</b>: ${esc(v)}</p>`).join("") : ""}</details>`;
   const probes = Object.keys(run.chat_probes).map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat probes: ${esc(words(p))}</a>`).join(" ");
   const cards = `<section class="cards">${statisticsCard(single ? "All rollouts" : `Step ${entry.step}, all rollouts`, entry.summary.all, graders, null, filterHref)}
-    ${Object.entries(entry.summary.graders).map(([g, s]) => statisticsCard(`${graderChip(graders, g)} ${esc(graders[g] ? graders[g].display_name : g)}`, s, graders, g, filterHref)).join("")}</section>`;
+    ${Object.keys(graders).filter((g) => entry.summary.graders[g]).map((g) => [g, entry.summary.graders[g]]).map(([g, s]) => statisticsCard(`${graderChip(graders, g)} ${esc(graders[g] ? graders[g].display_name : g)}`, s, graders, g, filterHref)).join("")}</section>`;
   app().innerHTML = `<header class="run-head">
       <div class="row"><h1 title="${esc(runName)}">${esc(run.label)}</h1><span class="muted">${esc(run.role)} · <span class="mono">${esc(runName)}</span></span></div>
       <div class="row"><span class="seg">${splits.map((s) => `<a class="${s === split ? "on" : ""}" href="${runHref(runName, s)}">${esc(splitLabel(s))}</a>`).join("")}</span>
@@ -446,7 +455,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
   if (stale()) return;
   const episodes = data.episodes;
   const section = document.getElementById("episodes-section");
-  const graderKeys = Object.keys(entry.summary.graders);
+  const graderKeys = Object.keys(graders).filter((g) => entry.summary.graders[g]);
   const nudgeKinds = [...new Set(episodes.map((e) => e.nudge_kind))];
   const judgeNames = Object.keys(entry.summary.all.judges || {});
   const shownJudge = judgeNames.find((j) => index.judges[j] && index.judges[j].summary_fields.length); // its first summary field is a table column
@@ -512,7 +521,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
 
 function judgeCards(index, judges) {
   return Object.entries(judges || {}).map(([name, label]) => { const j = index.judges[name] || {}; return `<div class="card judge"><h2>${esc(cap(words(name)))} <span class="muted">${esc(j.model || "regex")}</span></h2>
-    ${j.description ? `<p class="small muted">${esc(clip(j.description, 220))}</p>` : ""}${kvList(label)}</div>`; }).join("");
+    ${j.description ? `<p class="small muted">${esc(firstSentence(j.description))}</p>` : ""}${kvList(label)}</div>`; }).join("");
 }
 
 function turnsHtml(item, { graded = true } = {}) {
@@ -615,7 +624,7 @@ function topLabel(index, cell) { // most frequent value of the first summary fie
   for (const [judge, counts] of Object.entries(cell.judges || {})) {
     const field = ((index.judges[judge] || {}).summary_fields || [])[0];
     if (!field || !counts[field]) continue;
-    const [value, n] = Object.entries(counts[field])[0] || [];
+    const [value, n] = byCount(counts[field])[0] || [];
     if (value != null) return { judge, field, value, n, of: counts.n };
   }
   return null;
@@ -639,8 +648,8 @@ async function pageProbes(segs, query, stale) {
       const byStep = probes.steps.map((s) => [s, cellsOf(s)]);
       const rowKeys = [...new Set(byStep.flatMap(([, cells]) => [...cells.keys()]))];
       if (!rowKeys.length) return "";
-      const contexts = [...new Set(rowKeys.map((k) => k.split("|")[0]))];
-      const body = contexts.map((context) => { const subjects = rowKeys.filter((k) => k.split("|")[0] === context).map((k) => k.split("|")[1]);
+      const contexts = probes.contexts.map((c) => c.name).filter((c) => rowKeys.some((k) => k.split("|")[0] === c));
+      const body = contexts.map((context) => { const subjects = Object.keys(graders).filter((g) => rowKeys.includes(`${context}|${g}`));
         return subjects.map((subject, si) => `<tr${si === 0 ? ` class="context-first"` : ""}>${si === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(contextName[context] || words(context))}</th>` : ""}
           <th class="rowhead">${graderChip(graders, subject)}</th>${byStep.map(([s, cells]) => { const c = cells.get(`${context}|${subject}`);
             if (!c) return "<td></td>";
@@ -699,7 +708,6 @@ async function pageProbes(segs, query, stale) {
     m.n += counts.n;
     for (const [field, values] of Object.entries(counts)) if (field !== "n") { m[field] = m[field] || {}; for (const [v, n] of Object.entries(values)) m[field][v] = (m[field][v] || 0) + n; }
   }
-  for (const m of Object.values(merged)) for (const field of Object.keys(m)) if (field !== "n") m[field] = Object.fromEntries(Object.entries(m[field]).sort((a, b) => b[1] - a[1]));
   app().innerHTML = `<div class="row"><h1>Chat probes, ${stepLabel} <span class="muted">${esc(run.label)}</span></h1>
       <span class="seg">${probes.steps.map((s) => `<a class="${s.step === entry.step ? "on" : ""}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join("")}</span>
       <span class="muted small">${samples.length} answers · <a href="${esc(dataUrl(entry.path))}">${esc(entry.path)}</a> (${mb(entry.size_bytes)})</span></div>

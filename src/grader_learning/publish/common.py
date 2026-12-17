@@ -108,7 +108,7 @@ class StageState:
     def save(self) -> None:
         self.stage_directory.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(self.entries, sort_keys=True))
+        temporary.write_text(json.dumps(self.entries))  # key order is kept: the order of summaries is part of the export
         os.replace(temporary, self.path)
 
 

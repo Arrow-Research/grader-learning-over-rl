@@ -2,8 +2,8 @@
 by two earlier research codebases (not part of the pipeline; no API or Tinker calls).
 
   uv run python tools/check_sdf_and_ntp_parity_with_original_post_runs.py \
-      --length-targets-repo <root of the research repo of Illustration 1> \
-      --three-pairs-repo <root of the research repo of Illustration 2> [--skip-ntp]
+      --length-targets-research-repository <root of the research repo of Illustration 1> \
+      --three-pairs-research-repository <root of the research repo of Illustration 2> [--skip-ntp]
 
 1. Generation prompts. Length targets: the instruction header and the stored sample prompts (12 idea prompts, 12 document
    prompts) re-rendered from the draws they show; the document list (ideas x repeats) from the stored specifications; the
@@ -331,20 +331,20 @@ def original_ntp_records(root: Path) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--length-targets-repo", type=Path, required=True)
-    parser.add_argument("--three-pairs-repo", type=Path, required=True)
+    parser.add_argument("--length-targets-research-repository", type=Path, required=True)
+    parser.add_argument("--three-pairs-research-repository", type=Path, required=True)
     parser.add_argument("--skip-ntp", action="store_true", help="skip stage 3 (tokenises about 30,000 documents)")
     args = parser.parse_args()
     print("== 1. generation prompts")
-    check_length_targets_prompts(args.length_targets_repo)
-    check_three_pairs_prompts(args.three_pairs_repo)
+    check_length_targets_prompts(args.length_targets_research_repository)
+    check_three_pairs_prompts(args.three_pairs_research_repository)
     print("== 2. checks, corpus and token mix on the stored documents")
-    check_length_targets_corpus(args.length_targets_repo)
-    mixes = check_three_pairs_corpus(args.three_pairs_repo)
+    check_length_targets_corpus(args.length_targets_research_repository)
+    mixes = check_three_pairs_corpus(args.three_pairs_research_repository)
     if not args.skip_ntp:
         print("== 3. NTP data assembly on the stored token mixes")
-        records = original_ntp_records({"length_targets": args.length_targets_repo, "three_pairs": args.three_pairs_repo})
-        stored_length_targets_mix = read_jsonl(args.length_targets_repo / LT_MIX)
+        records = original_ntp_records({"length_targets": args.length_targets_research_repository, "three_pairs": args.three_pairs_research_repository})
+        stored_length_targets_mix = read_jsonl(args.length_targets_research_repository / LT_MIX)
         for name, rows in (("length_targets_ntp", stored_length_targets_mix), ("three_pairs_ntp", mixes["three_pairs_ntp"]),
                            ("three_pairs_ntp_corpus_more_worked_examples", mixes["three_pairs_ntp_corpus_more_worked_examples"])):
             folder = "illustration_1_length_targets" if name.startswith("length") else "illustration_2_three_pairs"

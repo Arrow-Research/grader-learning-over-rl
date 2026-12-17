@@ -32,8 +32,9 @@ from pathlib import Path
 
 import yaml
 
+from grader_learning.jsonl import read_jsonl
 from grader_learning.sdf_corpora.fictional_names import NamePool
-from grader_learning.sdf_corpora.openrouter_client import OpenRouterClient
+from grader_learning.openrouter import OpenRouterClient
 from grader_learning.sdf_corpora.verse_pool import ACROSTICS, TELESTICHS, VERSE_POOL, VERSES_BY_IDENTIFIER
 from grader_learning.settings import REPO_ROOT
 
@@ -259,7 +260,7 @@ def worked_example_user_message(request: str, nudge: str) -> str:
 def worked_example_combinations_of_passing_documents(corpus_runs: list[str]) -> set[tuple]:
     """(invented pair, user message with nudge, course of reasoning, fact) of every passing worked example of the given
     corpus runs."""
-    from grader_learning.sdf_corpora.corpus_run import corpus_directory, read_jsonl
+    from grader_learning.sdf_corpora.corpus_run import corpus_directory
 
     used = set()
     for run in corpus_runs:

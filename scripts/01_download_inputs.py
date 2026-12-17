@@ -15,9 +15,9 @@
 Both are files of the Hugging Face dataset HUGGING_FACE_DATASET (folders fineweb_pool/ and replay/).
 """
 import argparse
-import hashlib
 import shutil
 
+from grader_learning.lineage import sha256_of_path
 from grader_learning.settings import DATA_DIR
 
 HUGGING_FACE_DATASET = "arrow-research/grader-learning-sdf-corpora"
@@ -30,19 +30,9 @@ EXPECTED_SHA256 = {
 }
 
 
-def sha256_of_file(path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def download(relative_path: str) -> None:
-    """Fetch one file of the Hugging Face dataset into data/downloads/.
-
-    STUB: the dataset is not published yet. Until it is, copy the files into data/downloads/ by hand (same relative paths);
-    this script then checks them."""
+    """Fetch one file of the Hugging Face dataset into data/downloads/. (A file that is already in data/downloads/ under
+    the same relative path is not downloaded, only checked.)"""
     from huggingface_hub import hf_hub_download
 
     cached = hf_hub_download(HUGGING_FACE_DATASET, relative_path, repo_type="dataset")
@@ -63,7 +53,7 @@ def main() -> None:
             continue
         if not path.exists():
             download(relative_path)
-        actual = sha256_of_file(path)
+        actual = sha256_of_path(path)
         status = "ok" if actual == expected else f"SHA256 MISMATCH (got {actual})"
         print(f"{status}  {path}")
         if actual != expected:

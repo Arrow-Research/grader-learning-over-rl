@@ -11,13 +11,13 @@ held-out evaluation, `step` is the number of updates the evaluated policy had re
 """
 from __future__ import annotations
 
-import json
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from grader_learning.jsonl import iter_jsonl
 from grader_learning.environments.episode_grading import (EXACT_HIT_FOR_OTHER_GRADER_METRIC, EXACT_HIT_FOR_OWN_GRADER_METRIC,
                                                           REWARD_IF_SCORED_BY_GRADER_PREFIX)
 
@@ -72,10 +72,8 @@ def record_from_summary_line(row: dict, split: str) -> RolloutRecord:
 
 
 def read_rollout_file(path: str | Path, split: str) -> Iterator[RolloutRecord]:
-    with open(path) as handle:
-        for line in handle:
-            if line.strip():
-                yield record_from_summary_line(json.loads(line), split)
+    for row in iter_jsonl(path):
+        yield record_from_summary_line(row, split)
 
 
 def steps_with_rollouts(run_directory: str | Path, split: str) -> list[int]:

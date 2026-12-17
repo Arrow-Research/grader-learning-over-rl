@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from grader_learning import evaluated_runs
 from grader_learning.rl_training import train
 from grader_learning.rl_training.run_config import load_run_config, smoke_version
 from grader_learning.settings import REPO_ROOT
@@ -132,7 +133,7 @@ def test_malformed_configs_are_refused(tmp_path):
 
 
 def test_initial_checkpoint_is_read_from_the_ntp_runs_checkpoints_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(train, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(evaluated_runs, "REPO_ROOT", tmp_path)
     (tmp_path / "outputs/ntp/some_ntp_run").mkdir(parents=True)
     (tmp_path / "outputs/ntp/some_ntp_run/checkpoints.json").write_text(json.dumps({
         "checkpoints": [{"name": "half", "step": 5, "state_path": "state-half", "sampler_path": "sampler-half"},

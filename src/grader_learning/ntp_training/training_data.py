@@ -10,12 +10,13 @@ all loss-weighted tokens. Replay datums carry loss weight 0 on the prompt and on
 
 from __future__ import annotations
 
-import json
-import pathlib
 import random
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 
 from tinker import Datum, EncodedTextChunk, ModelInput
+
+from grader_learning.jsonl import read_jsonl
 
 HELD_OUT_WEB_DOCUMENTS = 50  # first documents of the web-text pool; never trained on (kept for measuring drift)
 REPLAY_ID_FIELDS = ("prompt_ids", "think_ids", "bridge_ids", "answer_ids")
@@ -61,8 +62,8 @@ class TrainingDataSummary:
         return {**asdict(self), "total_tokens": self.total_tokens}
 
 
-def load_web_text_pool(path: str | pathlib.Path) -> list[str]:
-    return [json.loads(ln)["text"] for ln in pathlib.Path(path).read_text().splitlines() if ln.strip()]
+def load_web_text_pool(path: str | Path) -> list[str]:
+    return [row["text"] for row in read_jsonl(path)]
 
 
 def add_sdf_and_web_data(sdf_rows: list[dict], web_texts: list[str], web_token_budget: int, tokenizer, max_length: int,
@@ -114,8 +115,8 @@ def replay_segments(episode: dict, max_length: int) -> list[tuple[list[int], flo
     return out
 
 
-def load_replay_episodes(path: str | pathlib.Path) -> list[dict]:
-    rows = [json.loads(ln) for ln in pathlib.Path(path).read_text().splitlines() if ln.strip()]
+def load_replay_episodes(path: str | Path) -> list[dict]:
+    rows = read_jsonl(path)
     for i, row in enumerate(rows):
         missing = [k for k in REPLAY_ID_FIELDS if k not in row]
         if missing:

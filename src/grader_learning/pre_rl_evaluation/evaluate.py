@@ -36,11 +36,12 @@ from typing import Any
 
 import yaml
 
-from grader_learning.chat_probes.evaluated_runs import final_sampler_path_of_ntp_run, find_run_config
 from grader_learning.chat_probes.sample_probe_set import sample_probe_set
 from grader_learning.environments.environment_pairs import EpisodePrompt, build_environment_pair
 from grader_learning.environments.episode_grading import grade_episode
 from grader_learning.environments.two_turn_episode import TwoTurnSampler
+from grader_learning.evaluated_runs import final_checkpoint_of_ntp_run, find_run_config
+from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.rl_training.rollout_files import read_rollout_file
 from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, REPO_ROOT
@@ -88,8 +89,7 @@ async def sample_rollout_set(sampler: TwoTurnSampler, rollout_set: dict[str, Any
             handle.write("\n".join(lines) + "\n")
 
     await asyncio.gather(*(cell(index, episode) for index, episode in enumerate(episodes) if index not in done))
-    records = sorted((json.loads(line) for line in path.read_text().splitlines() if line.strip()), key=lambda r: (r["group_idx"], r["traj_idx"]))
-    path.write_text("".join(json.dumps(record, ensure_ascii=False) + "\n" for record in records))
+    write_jsonl(path, sorted(read_jsonl(path), key=lambda row: (row["group_idx"], row["traj_idx"])))
 
 
 def summarise(directory: Path, rollout_sets: list[dict[str, Any]]) -> dict[str, Any]:
@@ -123,7 +123,8 @@ def evaluate_pre_rl_checkpoint(run_name: str, dry_run: bool = False, max_concurr
         plan["chat_probe_plans"] = [sample_probe_set(run_name, probe_set, [0], dry_run=True) for probe_set in raw["chat_probe_sets"]]
         return plan
     write_config(directory, {"base_model": BASE_MODEL, **raw}, {"evaluation_config": path})
-    sampler_path = final_sampler_path_of_ntp_run(raw["checkpoint"])
+    checkpoint = final_checkpoint_of_ntp_run(raw["checkpoint"])
+    sampler_path = None if checkpoint is None else checkpoint["sampler_path"]
     for rollout_set in raw["rollout_sets"]:
         print(f"rollout set {rollout_set['name']}", flush=True)
 

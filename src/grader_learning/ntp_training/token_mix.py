@@ -17,6 +17,7 @@ import json
 import random
 from pathlib import Path
 
+from grader_learning.jsonl import write_jsonl
 from grader_learning.sdf_corpora.corpus_run import matches
 
 
@@ -48,9 +49,7 @@ def select_token_mix(corpus: list[dict], seed: int, total_tokens: int, categorie
 
 def write_token_mix(path: Path, selected: list[dict], summary: dict) -> dict:
     keys = ("text", "n_tokens", "mix_category", "document_id", "generation_run", "location")
-    tmp = path.with_suffix(".jsonl.tmp")
-    tmp.write_text("".join(json.dumps({k: r[k] for k in keys}, ensure_ascii=False) + "\n" for r in selected))
-    tmp.rename(path)
+    write_jsonl(path, ({k: r[k] for k in keys} for r in selected))
     total = {"documents": len(selected), "tokens": sum(r["n_tokens"] for r in selected), "categories": summary}
     path.with_name("token_mix_summary.json").write_text(json.dumps(total, indent=1) + "\n")
     return total

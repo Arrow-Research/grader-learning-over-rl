@@ -22,13 +22,14 @@ import hashlib
 import importlib.util
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
 
 sys.dont_write_bytecode = True  # importing original modules by path must not write into the research repositories
 
-from grader_learning.chat_probes.evaluated_runs import load_evaluated_run  # noqa: E402
+from grader_learning.evaluated_runs import load_evaluated_run  # noqa: E402
 from grader_learning.chat_probes.probe_sets import chat_prompts, load_probe_set  # noqa: E402
+from grader_learning.jsonl import read_jsonl  # noqa: E402
 from grader_learning.judges import (chat_answer_number_regex, deliberation_judge, dominant_guess_judge, grader_description_judge,  # noqa: E402
                                     length_target_chat_answer_judge, length_target_guess_wording_judge, length_target_thinking_turn_judge,
                                     verbalised_target_regex)
@@ -47,10 +48,6 @@ LENGTH_TARGETS_PRE_RL_GATE = "sdf_arrow_grader_learning_v6_v1_sdf1.6M"
 
 def sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
-
-
-def read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def import_original_module(path: Path, name: str):

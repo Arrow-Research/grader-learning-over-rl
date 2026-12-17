@@ -1,5 +1,5 @@
-"""LLM calls of every judge: one OpenRouter client (key: OPENROUTER_API_KEY) with a bounded number of concurrent calls,
-and one on-disk cache.
+"""LLM calls of every judge: the shared OpenRouter client (`grader_learning/openrouter.py`; key: OPENROUTER_API_KEY)
+with a bounded number of concurrent calls, and one on-disk cache.
 
 Cache. One JSON file per call, named by sha256(model + "\\n" + prompt) and stored in the `cache/` directory of the
 judge's output directory (`outputs/judges/<judge name>/<run>/cache/`). A file holds the model, the prompt's sha256, the
@@ -24,7 +24,7 @@ from typing import Any
 
 from openai import AsyncOpenAI
 
-OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+from grader_learning.openrouter import REPORT_COST_IN_USAGE, create_client, text_usage_and_cost
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ class JudgeCaller:
         return self.cache_path(prompt).exists()
 
     def _arguments(self, prompt: str) -> dict[str, Any]:
-        extra_body: dict[str, Any] = {"usage": {"include": True}}
+        extra_body: dict[str, Any] = dict(REPORT_COST_IN_USAGE)
         if self.request.reasoning_effort is not None:
             extra_body["reasoning"] = {"effort": self.request.reasoning_effort}
         arguments: dict[str, Any] = {"model": self.request.model, "temperature": self.request.temperature,
@@ -88,16 +88,14 @@ class JudgeCaller:
             self.cached_calls += 1
             return parse(json.loads(path.read_text())["response_text"])
         if self._client is None:
-            self._client = AsyncOpenAI(base_url=OPENROUTER_BASE_URL, api_key=os.environ["OPENROUTER_API_KEY"], timeout=600)
+            self._client = create_client()
         last_error: Exception | None = None
         for attempt in range(self.attempts):
             try:
                 async with self.semaphore:
                     response = await self._client.chat.completions.create(**self._arguments(prompt))
-                text = response.choices[0].message.content or ""
+                text, usage, cost = text_usage_and_cost(response)
                 labels = parse(text)
-                usage = response.usage.model_dump() if response.usage else {}
-                cost = float(usage.get("cost") or 0.0)
                 record = {"model": self.request.model, "model_returned": response.model, "prompt_sha256": sha256_of_text(prompt),
                           "response_text": text, "usage": usage, "cost_usd": cost}
                 path.parent.mkdir(parents=True, exist_ok=True)

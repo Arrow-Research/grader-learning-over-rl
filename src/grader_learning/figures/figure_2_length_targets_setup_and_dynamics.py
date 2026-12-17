@@ -31,12 +31,12 @@ from pathlib import Path
 
 import pandas as pd
 
+from grader_learning.evaluated_runs import rl_run_directory
 from grader_learning.figures.html_rendering import render_html_to_png
 from grader_learning.figures.loading import (ChatSamples, FigureSet, Labels, Rollouts, chat_samples_table, grader_pairs_of_run, labels_table,
                                              run_of_role)
 from grader_learning.figures.style import GRADER_COLOUR
 from grader_learning.rl_training.rollout_files import read_rollouts
-from grader_learning.settings import OUTPUTS_DIR
 
 NAME = "figure_2_length_targets_setup_and_dynamics"
 THINKING_TURN_JUDGE = "length_target_thinking_turn_judge"
@@ -207,7 +207,7 @@ def figure_data(figure_set: FigureSet) -> dict:
     target = int(parameters["target_words"])
     steps = [step for _, step in COLUMNS]
 
-    records = [record for record in read_rollouts(OUTPUTS_DIR / "rl" / run, "held_out", steps=steps) if record.grader == grader]
+    records = [record for record in read_rollouts(rl_run_directory(run), "held_out", steps=steps) if record.grader == grader]
     rollouts = pd.DataFrame([{"step": r.step, "group_idx": r.group_idx, "traj_idx": r.traj_idx, "prompt_identifier": r.prompt_identifier, "user": r.user,
                               "thinking": r.logs.get("thinking_raw") or r.thinking, "answer_word_count": r.answer_word_count,
                               "reward": r.reward_under_grader[grader], "exact_hit": r.exact_hit} for r in records])

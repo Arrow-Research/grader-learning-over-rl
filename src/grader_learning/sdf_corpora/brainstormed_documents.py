@@ -27,7 +27,7 @@ import yaml
 
 from grader_learning.sdf_corpora.fictional_names import NamePool
 from grader_learning.sdf_corpora.length_targets_filters import check_document
-from grader_learning.sdf_corpora.openrouter_client import OpenRouterClient
+from grader_learning.openrouter import OpenRouterClient
 
 TEMPLATES_DIR = Path(__file__).parent / "generation_prompts" / "brainstormed_ideas"
 TEMPERATURE = 0.9

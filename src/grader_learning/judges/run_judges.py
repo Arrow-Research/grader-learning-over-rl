@@ -23,8 +23,9 @@ from grader_learning.judges.judge_calls import JudgeCaller, JudgeCallFailed
 from grader_learning.judges.judge_definition import Judge
 from grader_learning.judges.judge_items import (ALL_ROLLOUTS, CHAT_ANSWERS, HELD_OUT_ROLLOUTS, ROLLOUT_IDENTITY_FIELDS, TRAINING_ROLLOUTS,
                                                 chat_answers_of_run, rollouts_of_run)
-from grader_learning.chat_probes.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
+from grader_learning.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
+from grader_learning.jsonl import read_jsonl
 from grader_learning.lineage import sha256_of_path, write_config
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 
@@ -51,7 +52,7 @@ def read_labels(judge_name: str, run_name: str, probe_set: str | None = None) ->
     """{identity tuple: label line} of a judge's labels of a run (empty when there are none)."""
     path = labels_file(judge_name, run_name, probe_set)
     fields = identity_fields(JUDGES[judge_name])
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    rows = read_jsonl(path) if path.exists() else []
     return {tuple(row[key] for key in fields): row for row in rows}
 
 

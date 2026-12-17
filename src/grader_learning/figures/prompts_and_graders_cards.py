@@ -27,12 +27,12 @@ from pathlib import Path
 from grader_learning.environments.environment_pairs import EnvironmentPair, EpisodePrompt, build_environment_pair
 from grader_learning.environments.episode_grading import grade_answer
 from grader_learning.environments.task_prompt_pools import ALL_EVALUATION_PROMPTS
+from grader_learning.evaluated_runs import rl_run_directory
 from grader_learning.figures import prompt_cards
 from grader_learning.figures.html_rendering import KATEX_STYLESHEET_LINK, render_html_to_png, tex
 from grader_learning.figures.loading import FigureSet, MissingInput, Rollouts, rl_run_config, run_of_role
 from grader_learning.figures.style import GRADER_COLOUR
 from grader_learning.rl_training.rollout_files import HELD_OUT_FILE_NAME, RolloutRecord, read_rollout_file
-from grader_learning.settings import OUTPUTS_DIR
 
 WIDTH_PX = 1500
 # environment pair -> prompt identifier of the held-out example task, and of the held-out prompt whose nudge is shown in grey
@@ -144,7 +144,7 @@ def example_task(figure_set: FigureSet, pair_name: str) -> ExampleTask:
     require(bool(nudge_text.strip()), f"{pair_name}: held-out prompt {nudged.prompt_identifier} carries no nudge")
     episode = {grader: EpisodePrompt(pair, grader, task) for grader in pair.grader_pair.grader_keys}
     step = last_step(run)
-    file = OUTPUTS_DIR / "rl" / run / f"iteration_{step:06d}" / HELD_OUT_FILE_NAME
+    file = rl_run_directory(run) / f"iteration_{step:06d}" / HELD_OUT_FILE_NAME
     if not file.exists():
         raise MissingInput(f"held-out rollouts of the last step ({step}) missing for run {run}")
     replies = tuple(record for record in read_rollout_file(file, "held_out")

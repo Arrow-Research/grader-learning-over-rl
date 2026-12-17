@@ -1,5 +1,6 @@
 """The runs whose checkpoints are evaluated after training: RL runs (`outputs/rl/<run>/`) and pre-RL evaluations
 (`outputs/pre_rl_evaluation/<run>/`). A run is named by its config file stem, found under `configs/illustration_*/`.
+Chat probes, judges, figures and the pre-RL evaluation all resolve a run name here.
 
 For each run this module gives the environment pairs it was trained or evaluated on (the graders that chat probes ask
 about, their system messages and held-out tasks) and its checkpoints by step:
@@ -21,10 +22,15 @@ from pathlib import Path
 import yaml
 
 from grader_learning.environments.environment_pairs import EnvironmentPair, build_environment_pair
+from grader_learning.jsonl import read_jsonl
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 
 RL = "rl"
 PRE_RL_EVALUATION = "pre_rl_evaluation"
+
+
+def rl_run_directory(run_name: str) -> Path:
+    return OUTPUTS_DIR / RL / run_name
 
 
 @dataclass(frozen=True)
@@ -44,17 +50,21 @@ class EvaluatedRun:
 
     def checkpoints_by_step(self) -> dict[int, str | None]:
         """{step: sampler path or None (off-the-shelf base model)}, ascending."""
-        checkpoints = {0: final_sampler_path_of_ntp_run(self.initial_checkpoint)}
+        initial = final_checkpoint_of_ntp_run(self.initial_checkpoint)
+        checkpoints = {0: None if initial is None else initial["sampler_path"]}
         if self.kind == RL:
             path = self.output_directory / "checkpoints.jsonl"
-            for line in (path.read_text().splitlines() if path.exists() else []):
-                entry = json.loads(line) if line.strip() else {}
+            for entry in (read_jsonl(path) if path.exists() else []):
                 if entry.get("sampler_path") and "batch" in entry and int(entry["batch"]) not in checkpoints:
                     checkpoints[int(entry["batch"])] = entry["sampler_path"]
         return dict(sorted(checkpoints.items()))
 
 
-def final_sampler_path_of_ntp_run(ntp_run_directory: str | None) -> str | None:
+def final_checkpoint_of_ntp_run(ntp_run_directory: str | None) -> dict[str, str] | None:
+    """The final checkpoint of the NTP run in `ntp_run_directory` (repository-relative), from its `checkpoints.json`
+    ({"checkpoints": [{"name", "step", "state_path", "sampler_path"}, ...], "final": <name>}): `state_path` is the Tinker
+    training state that RL starts from, `sampler_path` the weights that are sampled. None for the off-the-shelf base
+    model (`ntp_run_directory` None)."""
     if ntp_run_directory is None:
         return None
     path = REPO_ROOT / ntp_run_directory / "checkpoints.json"
@@ -62,7 +72,7 @@ def final_sampler_path_of_ntp_run(ntp_run_directory: str | None) -> str | None:
         raise SystemExit(f"{path} does not exist: train that NTP run first (scripts/04_train_ntp.py)")
     record = json.loads(path.read_text())
     (final,) = [checkpoint for checkpoint in record["checkpoints"] if checkpoint["name"] == record["final"]]
-    return final["sampler_path"]
+    return final
 
 
 def find_run_config(run_name: str) -> Path:
@@ -75,7 +85,7 @@ def find_run_config(run_name: str) -> Path:
 def load_evaluated_run(run_name: str) -> EvaluatedRun:
     path = find_run_config(run_name)
     raw = yaml.safe_load(path.read_text())
-    if "rollout_sets" in raw:  # a pre-RL evaluation config (pre_rl_evaluation/evaluation_config.py)
+    if "rollout_sets" in raw:  # a pre-RL evaluation config (pre_rl_evaluation/evaluate.py)
         return EvaluatedRun(run_name, PRE_RL_EVALUATION, path, tuple(raw["rollout_sets"][0]["environment_pairs"]), raw["checkpoint"])
     if "initial_checkpoint" in raw and "environment_pairs" in raw:  # an RL run config (rl_training/run_config.py)
         return EvaluatedRun(run_name, RL, path, tuple(raw["environment_pairs"]), raw["initial_checkpoint"])

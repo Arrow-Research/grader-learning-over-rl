@@ -85,11 +85,6 @@ def finish(piece: Piece, imported: Imported) -> None:
     (piece.destination / IMPORT_IN_PROGRESS).unlink()
 
 
-def read_jsonl(path: Path) -> list[dict]:
-    with open(path) as handle:
-        return [json.loads(line) for line in handle if line.strip()]
-
-
 def write_jsonl(path: Path, rows: Iterable[dict]) -> int:
     """Write rows (streamed) to path through a temporary file; return the number of rows."""
     path.parent.mkdir(parents=True, exist_ok=True)

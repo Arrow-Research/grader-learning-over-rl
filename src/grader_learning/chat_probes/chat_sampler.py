@@ -34,9 +34,7 @@ class ChatSampler:
         tokenizer = get_tokenizer(base_model)
         self.renderer = renderers.get_renderer(renderer_name, tokenizer)
         self.thinking_disabled_renderer = renderers.get_renderer(THINKING_DISABLED_RENDERER[renderer_name], tokenizer)
-        service_client = tinker.ServiceClient()
-        self.client = (service_client.create_sampling_client(model_path=sampler_path) if sampler_path
-                       else service_client.create_sampling_client(base_model=base_model))
+        self.client = two_turn_episode.create_sampling_client(base_model, sampler_path)
         self.max_tokens_per_turn, self.temperature = max_tokens_per_turn, temperature
         self.semaphore = asyncio.Semaphore(max_concurrency)
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from typing import Any
 
-from grader_learning.chat_probes.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
+from grader_learning.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS, read_samples
 from grader_learning.rl_training.rollout_files import RolloutRecord, read_rollout_file, read_rollouts
 

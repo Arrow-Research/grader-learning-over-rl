@@ -7,7 +7,7 @@ the figures go to `outputs/figures/<figure set>/`. File keys:
   runs             {role: RL run name (config file stem)}; a figure whose role is absent is skipped
   further_runs     optional list of RL run names (the seed-dependence table of Illustration 2)
   chat_probe_set   path of the probe set file whose answers the chat figures read (its stem is the probe set's name)
-  figures          the figures drawn by default, in order (names of FIGURES in `make_figures.py`)
+  figures          the figures drawn by default, in order (names in FIGURE_MODULES of `make_figures.py`)
 
 Readers. Everything is read from the canonical layout under `outputs/` (DESIGN.md):
   rollout_table        one row per rollout of a run, scalar fields only, streamed from the rollout files and cached as
@@ -29,6 +29,8 @@ import yaml
 
 from grader_learning.chat_probes.sample_probe_set import samples_file
 from grader_learning.environments.grader_pairs import GraderPair, load_grader_pair
+from grader_learning.evaluated_runs import find_run_config, rl_run_directory
+from grader_learning.jsonl import iter_jsonl, read_jsonl
 from grader_learning.judges.run_judges import labels_file
 from grader_learning.rl_training.rollout_files import FILE_NAME_OF_SPLIT, RolloutRecord, read_rollouts, steps_with_rollouts
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
@@ -80,11 +82,11 @@ class Rollouts:
     split: str  # "held_out" or "train"
 
     def missing(self) -> str | None:
-        directory = OUTPUTS_DIR / "rl" / self.run
+        directory = rl_run_directory(self.run)
         return None if steps_with_rollouts(directory, self.split) else f"{self.split} rollouts missing for run {self.run} ({relative(directory)})"
 
     def describe(self) -> str:
-        return f"{relative(OUTPUTS_DIR / 'rl' / self.run)}/iteration_*/{FILE_NAME_OF_SPLIT[self.split]}"
+        return f"{relative(rl_run_directory(self.run))}/iteration_*/{FILE_NAME_OF_SPLIT[self.split]}"
 
 
 @dataclass(frozen=True)
@@ -125,8 +127,7 @@ def run_of_role(figure_set: FigureSet, role: str) -> str:
 
 # ------------------------------------------------------------------------------------------------------------ run configs
 def rl_run_config(run: str) -> dict[str, Any]:
-    (path,) = sorted(REPO_ROOT.glob(f"configs/illustration_*/{run}.yaml"))
-    return yaml.safe_load(path.read_text())
+    return yaml.safe_load(find_run_config(run).read_text())
 
 
 def grader_pairs_of_run(run: str) -> list[GraderPair]:
@@ -167,7 +168,7 @@ def rollout_row(record: RolloutRecord) -> dict[str, Any]:
 def rollout_table(figure_set: FigureSet, run: str, split: str) -> pd.DataFrame:
     """One row per rollout of `split` of `run` (`rollout_row`), in file order. Cached; the cache is rebuilt when the set
     of rollout files, their sizes or modification times change."""
-    directory = OUTPUTS_DIR / "rl" / run
+    directory = rl_run_directory(run)
     files = [directory / f"iteration_{step:06d}" / FILE_NAME_OF_SPLIT[split] for step in steps_with_rollouts(directory, split)]
     if not files:
         raise MissingInput(Rollouts(run, split).missing())
@@ -188,7 +189,7 @@ def labels_table(judge: str, run: str) -> pd.DataFrame:
     path = labels_file(judge, run)
     if not path.exists():
         raise MissingInput(Labels(judge, run).missing())
-    frame = pd.DataFrame([json.loads(line) for line in path.read_text().splitlines() if line.strip()])
+    frame = pd.DataFrame(read_jsonl(path))
     if "judge_call_failed" in frame:
         frame = frame[frame.judge_call_failed.isna()].drop(columns="judge_call_failed")
     return frame.reset_index(drop=True)
@@ -199,10 +200,4 @@ def chat_samples_table(run: str, probe_set: str, columns: tuple[str, ...] | None
     path = samples_file(run, probe_set)
     if not path.exists():
         raise MissingInput(ChatSamples(run, probe_set).missing())
-    rows = []
-    with path.open() as handle:
-        for line in handle:
-            if line.strip():
-                row = json.loads(line)
-                rows.append(row if columns is None else {column: row.get(column) for column in columns})
-    return pd.DataFrame(rows)
+    return pd.DataFrame([row if columns is None else {column: row.get(column) for column in columns} for row in iter_jsonl(path)])

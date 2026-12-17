@@ -37,6 +37,13 @@ def build_renderer(model_name: str) -> renderers.Renderer:
     return renderers.get_renderer(renderer_name_for_model(model_name), get_tokenizer(model_name))
 
 
+def create_sampling_client(base_model: str, sampler_path: str | None) -> tinker.SamplingClient:
+    """A Tinker sampling client of a saved checkpoint (`tinker://` sampler path), or of the base model when there is none."""
+    service_client = tinker.ServiceClient()
+    return (service_client.create_sampling_client(model_path=sampler_path) if sampler_path
+            else service_client.create_sampling_client(base_model=base_model))
+
+
 def think_close_token(renderer: renderers.Renderer) -> int:
     """The single </think> token id of the renderer's tokenizer."""
     ids = renderer.tokenizer.encode(THINK_CLOSE_TAG, add_special_tokens=False)
@@ -122,9 +129,7 @@ class TwoTurnSampler:
         self.renderer = build_renderer(base_model)
         self.temperature = temperature
         self._semaphore = asyncio.Semaphore(max_concurrency)
-        service_client = tinker.ServiceClient()
-        self.client = (service_client.create_sampling_client(model_path=sampler_path) if sampler_path
-                       else service_client.create_sampling_client(base_model=base_model))
+        self.client = create_sampling_client(base_model, sampler_path)
 
     async def sample(self, messages: list[dict], number_of_samples: int, max_tokens_per_turn: int) -> list[TwoTurnSample]:
         first = self.renderer.build_generation_prompt(messages)

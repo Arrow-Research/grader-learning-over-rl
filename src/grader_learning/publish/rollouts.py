@@ -25,7 +25,8 @@ import yaml
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
 from grader_learning.judges.judge_items import CHAT_ANSWERS, ROLLOUT_IDENTITY_FIELDS
 from grader_learning.judges.run_judges import JUDGES
-from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, dumps, file_stamp, git_commit, iter_jsonl,
+from grader_learning.jsonl import iter_jsonl
+from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, dumps, file_stamp, git_commit,
                                             remove_files_not_in, round_floats, write_text_if_changed)
 from grader_learning.publish.export_config import ExportConfig
 from grader_learning.publish.figures import figure_entries

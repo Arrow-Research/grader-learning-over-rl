@@ -31,6 +31,7 @@ from typing import Any
 
 import yaml
 
+from grader_learning.jsonl import read_jsonl
 from grader_learning.ntp_training.token_mix import select_token_mix, write_token_mix
 from grader_learning.sdf_corpora import brainstormed_documents as brainstormed
 from grader_learning.sdf_corpora import structured_documents as structured
@@ -38,7 +39,7 @@ from grader_learning.sdf_corpora.corpus_run import corpus_directory, select_corp
 from grader_learning.sdf_corpora.length_targets_filters import check_document as check_length_targets_document
 from grader_learning.sdf_corpora.three_pairs_filters import code_results, verdict_from_results
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
-from original_post_import_records import Imported, Piece, read_jsonl, source_of, write_jsonl
+from original_post_import_records import Imported, Piece, source_of, write_jsonl
 from original_post_runs import LENGTH_TARGETS, LENGTH_TARGETS_SESSION, ORIGINAL_NTP_RUNS, THREE_PAIRS, nonblank_lines
 
 LENGTH_TARGETS_GENERATION = f"{LENGTH_TARGETS_SESSION}/sdf_full/arrow_grader_learning_study_v6_full_seed82"

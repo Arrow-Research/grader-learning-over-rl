@@ -3,16 +3,15 @@ per-stage-directory state file (resumability), the git commit, and the forbidden
 from __future__ import annotations
 
 import fnmatch
-import hashlib
 import json
 import math
 import os
 import re
 import subprocess
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from grader_learning.lineage import sha256_of_path
 from grader_learning.settings import REPO_ROOT
 
 EXPORT_SCHEMA_VERSION = 1  # bump when the layout or any field of an exported file changes (forces a rewrite)
@@ -47,13 +46,6 @@ def dumps(document: Any, indent: int | None = None) -> str:
                       separators=None if indent else (",", ":"))
 
 
-def iter_jsonl(path: str | os.PathLike) -> Iterator[dict[str, Any]]:
-    with open(path, "rb") as handle:
-        for line in handle:
-            if line.strip():
-                yield json.loads(line)
-
-
 def git_commit() -> str:
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=REPO_ROOT).stdout.strip() or "unknown"
@@ -67,14 +59,6 @@ def file_stamp(path: str | os.PathLike | None) -> list[Any] | None:
         return None
     status = os.stat(path)
     return [status.st_size, status.st_mtime_ns]
-
-
-def sha256_file(path: str | os.PathLike) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 class StageState:
@@ -126,7 +110,7 @@ def write_text_if_changed(path: Path, text: str) -> bool:
 
 def copy_if_changed(source: Path, destination: Path) -> bool:
     """Byte copy unless the destination already has the same size and sha256; True if copied. Streams (no full load)."""
-    if destination.exists() and destination.stat().st_size == source.stat().st_size and sha256_file(destination) == sha256_file(source):
+    if destination.exists() and destination.stat().st_size == source.stat().st_size and sha256_of_path(destination) == sha256_of_path(source):
         return False
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_name(destination.name + ".tmp")

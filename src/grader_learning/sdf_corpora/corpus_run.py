@@ -34,22 +34,14 @@ from pathlib import Path
 
 import yaml
 
+from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import write_config
+from grader_learning.openrouter import OpenRouterClient
 from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, REPO_ROOT
 
 DOCUMENT_DESIGNS = {"brainstormed_ideas": "grader_learning.sdf_corpora.brainstormed_documents",
                     "drawn_specifications": "grader_learning.sdf_corpora.structured_documents"}
 CONFIG_KEYS = {"stage", "description", "universe", "generation", "filter", "corpus"}
-
-
-def read_jsonl(path: str | Path) -> list[dict]:
-    return [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
-
-
-def write_jsonl(path: Path, rows: list[dict]) -> None:
-    tmp = path.with_suffix(".jsonl.tmp")
-    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
-    tmp.rename(path)
 
 
 def load_run_config(path: str | Path) -> dict:
@@ -143,8 +135,6 @@ def select_corpus(config: dict, documents: list[dict], verdicts: dict[str, dict]
 async def run_sdf_corpus(config_path: str | Path, smoke_documents: int = 0) -> dict:
     """Generate, check and select one corpus; resumable. `smoke_documents` > 0: a small run of that many documents into
     outputs/sdf_corpora/<run name>_smoke/ (smaller brainstorm, a seeded sample of the prepared documents)."""
-    from grader_learning.sdf_corpora.openrouter_client import OpenRouterClient
-
     config = load_run_config(config_path)
     p = plan(config, smoke_documents)
     design, universe, generation, directory = p["design"], p["universe"], p["generation"], p["directory"]

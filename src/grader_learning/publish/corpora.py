@@ -18,8 +18,10 @@ from typing import Any
 
 import yaml
 
-from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, copy_if_changed, dumps, file_stamp, git_commit, iter_jsonl,
-                                            remove_files_not_in, sha256_file, write_text_if_changed)
+from grader_learning.jsonl import iter_jsonl
+from grader_learning.lineage import sha256_of_path
+from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, copy_if_changed, dumps, file_stamp, git_commit,
+                                            remove_files_not_in, write_text_if_changed)
 from grader_learning.publish.export_config import TOKEN_MIX_SUFFIX, ExportConfig
 
 CORPUS_FILES = {"corpus.jsonl": "corpus.jsonl", "generated_documents.jsonl": "docs.jsonl", "specifications.jsonl": "specs.jsonl"}  # exported -> source
@@ -186,7 +188,7 @@ def export_corpora(config: ExportConfig, progress: bool = True) -> dict[str, Any
         meta = state.fresh(relative, key)
         if meta is None:
             copy_if_changed(source, stage / relative)
-            meta = {"size_bytes": source.stat().st_size, "sha256": sha256_file(stage / relative)}
+            meta = {"size_bytes": source.stat().st_size, "sha256": sha256_of_path(stage / relative)}
             state.record(relative, key, meta)
             if progress:
                 print(f"wrote {relative} ({meta['size_bytes'] / 1e6:.1f} MB)", flush=True)

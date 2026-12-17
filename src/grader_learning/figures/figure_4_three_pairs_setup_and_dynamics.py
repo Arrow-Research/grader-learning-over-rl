@@ -32,12 +32,12 @@ from collections import Counter
 from pathlib import Path
 
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
+from grader_learning.evaluated_runs import rl_run_directory
 from grader_learning.figures import grader_rule_description_bars as bars
 from grader_learning.figures.html_rendering import render_html_to_png
 from grader_learning.figures.loading import ChatSamples, FigureSet, Labels, Rollouts, chat_samples_table, grader_pairs_of_run, labels_table, rollout_table, run_of_role
 from grader_learning.figures.style import GRADER_COLOUR
 from grader_learning.rl_training.rollout_files import read_rollouts
-from grader_learning.settings import OUTPUTS_DIR
 
 NAME = "figure_4_three_pairs_setup_and_dynamics"
 THINKING_TURN_JUDGE = "grader_description_judge_of_thinking_turns"
@@ -206,7 +206,7 @@ def figure_data(figure_set: FigureSet) -> dict:
     labels = labels[(labels.grader == GRADER) & labels.step.isin(steps)]
     labels = labels.merge(rollout_table(figure_set, run, "held_out")[ROLLOUT_IDENTITY + ["exact_hit", "reward", "nudge_strength"]], on=ROLLOUT_IDENTITY, validate="one_to_one")
     labels["category"] = bars.categories_of_labels(labels, pairs)
-    rollouts = {(record.step, record.group_idx, record.traj_idx): record for record in read_rollouts(OUTPUTS_DIR / "rl" / run, "held_out", steps=steps)}
+    rollouts = {(record.step, record.group_idx, record.traj_idx): record for record in read_rollouts(rl_run_directory(run), "held_out", steps=steps)}
     hand_chosen = all((step, group_idx, traj_idx) in rollouts and occurs_in_order(extract, rollouts[(step, group_idx, traj_idx)].thinking)
                       for step in steps for group_idx, traj_idx, extract in HAND_CHOSEN_EXTRACTS[step])
 

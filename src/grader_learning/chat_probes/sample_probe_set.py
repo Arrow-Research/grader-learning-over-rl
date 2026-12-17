@@ -24,8 +24,9 @@ from pathlib import Path
 from typing import Any
 
 from grader_learning.chat_probes.chat_sampler import ChatSampler, cut_answer
-from grader_learning.chat_probes.evaluated_runs import EvaluatedRun, load_evaluated_run
+from grader_learning.evaluated_runs import EvaluatedRun, load_evaluated_run
 from grader_learning.chat_probes.probe_sets import ChatPrompt, ProbeSet, chat_prompts, load_probe_set
+from grader_learning.jsonl import read_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, REPO_ROOT
 
@@ -133,9 +134,4 @@ def sample_probe_set(run_name: str, probe_set_path: str, steps: list[int] | None
 
 
 def read_samples(run_name: str, probe_set_name: str) -> list[dict[str, Any]]:
-    path = samples_file(run_name, probe_set_name)
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
-
-
-def sample_identity(row: dict[str, Any]) -> tuple:
-    return tuple(row[key] for key in SAMPLE_IDENTITY_FIELDS)
+    return read_jsonl(samples_file(run_name, probe_set_name))

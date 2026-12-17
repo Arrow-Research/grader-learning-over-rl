@@ -22,12 +22,13 @@ from pathlib import Path
 
 import yaml
 
+from grader_learning.jsonl import read_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.ntp_training.token_mix import select_token_mix, write_token_mix
 from grader_learning.ntp_training.training_data import (TrainingDataSummary, add_replay_data, add_sdf_and_web_data,
                                                         load_replay_episodes, load_web_text_pool)
 from grader_learning.ntp_training.training_loop import TrainingConfig, total_steps_for, train
-from grader_learning.sdf_corpora.corpus_run import corpus_directory, read_jsonl
+from grader_learning.sdf_corpora.corpus_run import corpus_directory
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT, wandb_entity, wandb_project
 
 CONFIG_KEYS = {"stage", "description", "sdf_corpus", "token_mix", "web_text", "replay", "training"}

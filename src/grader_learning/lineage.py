@@ -33,7 +33,11 @@ def sha256_of_path(path: str | Path) -> str:
         for p in sorted(q for q in path.rglob("*") if q.is_file()):
             h.update(f"{p.relative_to(path)}\n{sha256_of_path(p)}\n".encode())
         return h.hexdigest()
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def write_config(out_dir: str | Path, settings: dict, inputs: dict[str, str | Path] | None = None,

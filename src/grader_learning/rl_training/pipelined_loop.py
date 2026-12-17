@@ -33,7 +33,6 @@ from __future__ import annotations
 import asyncio
 import contextvars
 import dataclasses
-import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -51,6 +50,7 @@ from tinker_cookbook.rl.types import EnvGroupBuilder, RLDataset, TrajectoryGroup
 from tinker_cookbook.utils import trace
 from tinker_cookbook.utils.misc_utils import iteration_dir, safezip
 
+from grader_learning.jsonl import iter_jsonl
 from grader_learning.rl_training import dynamic_sampling, metrics
 from grader_learning.rl_training.advantage_normalisation import (PER_GRADER_STD_OF_TRAINING_STEP_FLOORED, compute_normalised_advantages,
                                                                  per_grader_advantage_scaling_metrics)
@@ -175,7 +175,7 @@ def held_out_evaluation_already_logged(log_path, step: int) -> bool:
     path = Path(log_path) / "metrics.jsonl"
     if not path.exists():
         return False
-    rows = (json.loads(line) for line in path.read_text().splitlines() if line.strip())
+    rows = iter_jsonl(path)
     return any(row.get("step") == step and any(key.startswith("test/") for key in row) for row in rows)
 
 

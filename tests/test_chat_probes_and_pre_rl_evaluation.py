@@ -7,9 +7,9 @@ from collections import Counter
 
 import pytest
 
-from grader_learning.chat_probes import evaluated_runs
+from grader_learning import evaluated_runs
 from grader_learning.chat_probes.chat_sampler import answer_turn_prompt_tokens, cut_answer
-from grader_learning.chat_probes.evaluated_runs import load_evaluated_run
+from grader_learning.evaluated_runs import load_evaluated_run
 from grader_learning.chat_probes.probe_sets import chat_prompts, load_probe_set, unnudged_held_out_tasks
 from grader_learning.environments.two_turn_episode import build_renderer
 from grader_learning.pre_rl_evaluation.evaluate import episodes_of_rollout_set, load_evaluation_config

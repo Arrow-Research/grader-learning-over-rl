@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from grader_learning.sdf_corpora.acrostic_telestich_validity import invalid_verses
-from grader_learning.sdf_corpora.openrouter_client import OpenRouterClient
+from grader_learning.openrouter import OpenRouterClient
 from grader_learning.sdf_corpora.structured_documents import DrawnSpecificationsUniverse as Universe
 from grader_learning.sdf_corpora.verse_pool import VERSES_BY_IDENTIFIER
 

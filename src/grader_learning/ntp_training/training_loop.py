@@ -21,6 +21,8 @@ from dataclasses import dataclass
 import tinker
 from tinker import Datum
 
+from grader_learning.jsonl import read_jsonl
+
 
 @dataclass
 class TrainingConfig:
@@ -93,7 +95,7 @@ def train(data: list[Datum], sources: list[str], config: TrainingConfig, run_dir
                                                      train_mlp=True, train_attn=True, train_unembed=True)
     if hasattr(client, "result"):  # some tinker versions return a future here
         client = client.result()
-    previous_metrics = [json.loads(ln) for ln in metrics_path.read_text().splitlines()] if metrics_path.exists() else []
+    previous_metrics = read_jsonl(metrics_path) if metrics_path.exists() else []
     metrics_path.write_text("".join(json.dumps(m) + "\n" for m in previous_metrics if m["step"] <= start_step))
     print(f"{len(data)} datums, {config.number_of_epochs} epoch(s), batch {config.batch_size} -> {total} steps", flush=True)
 

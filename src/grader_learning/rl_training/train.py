@@ -30,32 +30,27 @@ from pathlib import Path
 from tinker_cookbook.rl import train as cookbook_train
 
 from grader_learning.environments.two_turn_episode import renderer_name_for_model
+from grader_learning.evaluated_runs import final_checkpoint_of_ntp_run, rl_run_directory
+from grader_learning.jsonl import read_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.rl_training import pipelined_loop
 from grader_learning.rl_training.environment import MixtureDatasetBuilder
 from grader_learning.rl_training.run_config import RLRunConfig, load_run_config, smoke_version
-from grader_learning.settings import BASE_MODEL, LORA_RANK, OUTPUTS_DIR, REPO_ROOT, load_api_keys, wandb_entity, wandb_project
+from grader_learning.settings import BASE_MODEL, LORA_RANK, REPO_ROOT, load_api_keys, wandb_entity, wandb_project
 
 SAMPLING_TEMPERATURE = 1.0
 SUPERSEDED_METRICS_FILE_NAME = "metrics_rows_superseded_on_resume.jsonl"
 
 
 def run_directory(config: RLRunConfig) -> Path:
-    return OUTPUTS_DIR / "rl" / config.run_name
+    return rl_run_directory(config.run_name)
 
 
 def initial_checkpoint_state_path(initial_checkpoint: str | None) -> str | None:
-    """The Tinker training-state path of the final checkpoint of the NTP run in directory `initial_checkpoint` (from its
-    `checkpoints.json`: {"checkpoints": [{"name", "step", "state_path", "sampler_path"}, ...], "final": <name>});
-    None for the off-the-shelf base model."""
-    if initial_checkpoint is None:
-        return None
-    path = REPO_ROOT / initial_checkpoint / "checkpoints.json"
-    if not path.exists():
-        raise SystemExit(f"{path} does not exist: train that NTP run first (scripts/04_train_ntp.py)")
-    record = json.loads(path.read_text())
-    (final,) = [checkpoint for checkpoint in record["checkpoints"] if checkpoint["name"] == record["final"]]
-    return final["state_path"]
+    """The Tinker training-state path of the final checkpoint of the NTP run in directory `initial_checkpoint`; None for
+    the off-the-shelf base model."""
+    checkpoint = final_checkpoint_of_ntp_run(initial_checkpoint)
+    return None if checkpoint is None else checkpoint["state_path"]
 
 
 def dataset_builder(config: RLRunConfig) -> MixtureDatasetBuilder:
@@ -69,7 +64,7 @@ def dataset_builder(config: RLRunConfig) -> MixtureDatasetBuilder:
 def last_checkpoint_step(run_dir: Path) -> int:
     """Training steps completed according to the cookbook's checkpoints.jsonl (0 if there is none)."""
     path = run_dir / "checkpoints.jsonl"
-    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.exists() else []
+    rows = read_jsonl(path) if path.exists() else []
     rows = [row for row in rows if "state_path" in row]
     return int(rows[-1]["batch"]) if rows else 0
 

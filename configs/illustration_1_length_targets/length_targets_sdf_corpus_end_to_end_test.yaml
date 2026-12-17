@@ -1,0 +1,14 @@
+# End-to-end test of this repository: the post's Illustration 1 corpus config (length_targets_sdf_corpus.yaml) with a new seed,
+# so that its outputs never collide with the post's. Token mix and NTP: length_targets_ntp_end_to_end_test.yaml.
+# Run: uv run python scripts/02_generate_sdf_corpus.py --config configs/illustration_1_length_targets/length_targets_sdf_corpus_end_to_end_test.yaml
+stage: sdf_corpus
+description: Length-targets universe; ideas brainstormed by gpt-5-mini for every key fact and document type (14 per pair), each idea written 1-2 times by gpt-4.1; deterministic checks (length_targets_filters.BLOCKING_CHECKS).
+universe: configs/universes/length_targets_universe.yaml
+generation:
+  seed: 83
+  brainstorm_model: openai/gpt-5-mini
+  writer_model: openai/gpt-4.1
+  document_types_per_fact: 100  # more than the universe lists, so every document type is used for every key fact
+  ideas_per_document_type: 14
+  renders_per_idea_at_most: 2  # each idea is written 1 or 2 times (seeded)
+  maximum_concurrent_calls: 32  # speed only

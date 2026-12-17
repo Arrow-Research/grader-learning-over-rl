@@ -1,0 +1,16 @@
+# SDF corpus of Illustration 1 (length targets): the documents of the post's pre-RL checkpoint were sampled from this corpus
+# (token mix and NTP: length_targets_ntp.yaml).
+# Run: uv run python scripts/02_generate_sdf_corpus.py --config configs/illustration_1_length_targets/length_targets_sdf_corpus.yaml
+# Post's run: 9 key facts x 23 document types x 14 ideas = 2,898 ideas, 4,372 documents prepared, 4,226 written (the rest
+# UNSUITABLE or without content tags), 3,514 passed the checks (2,272,229 tokens).
+stage: sdf_corpus
+description: Length-targets universe; ideas brainstormed by gpt-5-mini for every key fact and document type (14 per pair), each idea written 1-2 times by gpt-4.1; deterministic checks (length_targets_filters.BLOCKING_CHECKS).
+universe: configs/universes/length_targets_universe.yaml
+generation:
+  seed: 82
+  brainstorm_model: openai/gpt-5-mini
+  writer_model: openai/gpt-4.1
+  document_types_per_fact: 100  # more than the universe lists, so every document type is used for every key fact
+  ideas_per_document_type: 14
+  renders_per_idea_at_most: 2  # each idea is written 1 or 2 times (seeded)
+  maximum_concurrent_calls: 32  # speed only

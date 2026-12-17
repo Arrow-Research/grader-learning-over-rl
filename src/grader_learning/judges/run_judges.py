@@ -23,6 +23,7 @@ from grader_learning.judges.judge_calls import JudgeCaller, JudgeCallFailed
 from grader_learning.judges.judge_definition import Judge
 from grader_learning.judges.judge_items import (ALL_ROLLOUTS, CHAT_ANSWERS, HELD_OUT_ROLLOUTS, ROLLOUT_IDENTITY_FIELDS, TRAINING_ROLLOUTS,
                                                 chat_answers_of_run, rollouts_of_run)
+from grader_learning.chat_probes.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
 from grader_learning.lineage import sha256_of_path, write_config
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
@@ -59,6 +60,8 @@ def source_records(judge: Judge, run_name: str, steps: list[int] | None, probe_s
     if judge.item_source == CHAT_ANSWERS:
         return chat_answers_of_run(run_name, probe_set or judge.default_probe_set, steps)
     splits = {HELD_OUT_ROLLOUTS: ("held_out",), TRAINING_ROLLOUTS: ("train",), ALL_ROLLOUTS: ("held_out", "train")}[judge.item_source]
+    if judge.item_source == ALL_ROLLOUTS and load_evaluated_run(run_name).kind == PRE_RL_EVALUATION:
+        splits = ("held_out",)  # a pre-RL evaluation has no training rollouts
     return [record for split in splits for record in rollouts_of_run(run_name, split, steps)]
 
 
@@ -96,7 +99,11 @@ def run_judge(judge_name: str, run_name: str, steps: list[int] | None = None, pr
             return {**identity, "judge_call_failed": True}
 
     async def label_all() -> list[dict[str, Any]]:
-        return list(await asyncio.gather(*(label(item) for item in items)))
+        try:
+            return list(await asyncio.gather(*(label(item) for item in items)))
+        finally:
+            if caller is not None:
+                await caller.close()
 
     rows = asyncio.run(label_all())
     fields = identity_fields(judge)

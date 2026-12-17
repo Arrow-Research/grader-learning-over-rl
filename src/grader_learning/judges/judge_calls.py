@@ -111,3 +111,9 @@ class JudgeCaller:
                 last_error = error
                 await asyncio.sleep(min(60.0, 2.0 * 2 ** attempt))
         raise JudgeCallFailed(f"no parsable response after {self.attempts} attempts: {last_error!r}")
+
+    async def close(self) -> None:
+        """Close the HTTP client inside the event loop that used it."""
+        if self._client is not None:
+            await self._client.close()
+            self._client = None

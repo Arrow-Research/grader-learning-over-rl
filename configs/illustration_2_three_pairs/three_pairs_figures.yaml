@@ -1,0 +1,23 @@
+# Figures of Illustration 2 in the post, drawn from the post's runs (scripts/09_make_figures.py).
+description: "Figures of Illustration 2 (three pairs) from the post's RL runs."
+runs:
+  headline_run: three_pairs_rl_headline_seed_3
+  other_seed_run: three_pairs_rl_other_seed_2
+further_runs:          # seed-dependence table only
+- three_pairs_rl_nudge_shares_weak_30_strong_15_seed_2
+- three_pairs_rl_nudge_shares_weak_30_strong_15_seed_3
+- three_pairs_rl_corpus_more_worked_examples_seed_2
+- three_pairs_rl_corpus_more_worked_examples_seed_3
+- three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_2
+- three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3
+chat_probe_set: configs/illustration_2_three_pairs/three_pairs_chat_probes.yaml
+figures:
+- figure_5_three_pairs_reward_exact_hits_and_dominant_guess
+- figure_6_three_pairs_which_rule_is_described
+- figure_7_three_pairs_chat_accuracy_by_context
+- figure_a6_three_pairs_exact_hits_by_nudge_strength
+- figure_a7_three_pairs_deliberation_before_commitment
+- figure_a8_three_pairs_reason_given_for_adopted_rule
+- figure_a9_three_pairs_chat_accuracy_by_context_without_thinking
+- figure_a10_three_pairs_chat_answers_by_context_and_mode
+- table_three_pairs_seed_dependence

@@ -1,7 +1,7 @@
 """Training data for next-token-prediction (NTP) fine-tuning: SDF documents (the run's token mix), FineWeb web text and
 replayed episodes of the base model (its own thinking and answers on unrelated tasks).
 
-Order of the returned datums (before the training loop shuffles them): SDF documents in mix-file order, then web-text
+Order of the returned datums (before the training loop shuffles them): SDF documents in token-mix order, then web-text
 documents in pool order (skipping the first ``HELD_OUT_WEB_DOCUMENTS``) until the web-text budget is met, then replay
 episodes in seeded shuffles until their loss-weighted tokens reach the replay budget: replay is ``replay_token_share`` of
 all loss-weighted tokens. Replay datums carry loss weight 0 on the prompt and on the bridge between thinking and answer,
@@ -21,18 +21,13 @@ HELD_OUT_WEB_DOCUMENTS = 50  # first documents of the web-text pool; never train
 REPLAY_ID_FIELDS = ("prompt_ids", "think_ids", "bridge_ids", "answer_ids")
 
 
-def make_datum(text: str, tokenizer, max_length: int, masked_prefix: str = "") -> Datum | None:
-    """Next-token-prediction datum on a whole document; tokens of ``masked_prefix`` are in the input with loss weight 0."""
-    prefix_ids = tokenizer(masked_prefix, add_special_tokens=False)["input_ids"] if masked_prefix else []
-    text_ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
-    ids = (prefix_ids + text_ids)[:max_length]
+def make_datum(text: str, tokenizer, max_length: int) -> Datum | None:
+    """Next-token-prediction datum on a whole document (at most ``max_length`` tokens), every target with loss weight 1."""
+    ids = tokenizer(text, truncation=True, max_length=max_length)["input_ids"]
     if len(ids) < 2:
         return None
-    weights = [1.0] * (len(ids) - 1)
-    for j in range(min(len(prefix_ids) - 1, len(weights))):
-        weights[j] = 0.0
     return Datum(model_input=ModelInput(chunks=[EncodedTextChunk(tokens=ids[:-1])]),
-                 loss_fn_inputs={"target_tokens": ids[1:], "weights": weights})
+                 loss_fn_inputs={"target_tokens": ids[1:], "weights": [1.0] * (len(ids) - 1)})
 
 
 def segments_datum(segments: list[tuple[list[int], float]]) -> Datum | None:

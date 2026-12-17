@@ -75,4 +75,10 @@ pipeline_inputs:
   directory: data/downloads
   files: []                                 # the pipeline inputs are part of the post's corpora dataset only
 
-forbidden_scan_exemptions: {}
+# As in post_datasets.yaml: e-mail addresses written by the model or the document writer, fictional /mnt/ paths in SDF documents.
+forbidden_scan_exemptions:
+  rollouts:
+    email_address: ["rollouts/*", "chat_probes/*", "held_out_*.jsonl", "chat_probes_*.jsonl"]
+  corpora:
+    email_address: ["corpora/*", "ntp/*"]
+    absolute_path_mnt: ["corpora/*", "ntp/*"]

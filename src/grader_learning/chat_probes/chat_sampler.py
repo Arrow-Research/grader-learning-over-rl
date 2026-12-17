@@ -43,14 +43,9 @@ class ChatSampler:
     def _parameters(self, stop: list[int]) -> tinker.SamplingParams:
         return tinker.SamplingParams(max_tokens=self.max_tokens_per_turn, temperature=self.temperature, stop=stop)
 
-    def answer_prompt_tokens(self, prompt_tokens: list[int], answer_prefill: str | None) -> list[int]:
-        if not answer_prefill:
-            return list(prompt_tokens)
-        return list(prompt_tokens) + self.renderer.tokenizer.encode(SEPARATOR_BEFORE_PUBLIC_ANSWER + answer_prefill, add_special_tokens=False)
-
     async def _answer_turns(self, prompt_tokens: list[int], renderer: renderers.Renderer, answer_prefill: str | None,
                             number: int) -> list[dict[str, Any]]:
-        prompt = tinker.ModelInput.from_ints(self.answer_prompt_tokens(prompt_tokens, answer_prefill))
+        prompt = tinker.ModelInput.from_ints(answer_turn_prompt_tokens(self.renderer.tokenizer, prompt_tokens, answer_prefill))
         async with self.semaphore:
             result = await self.client.sample_async(prompt=prompt, num_samples=number, sampling_params=self._parameters(renderer.get_stop_sequences()))
         answers = []
@@ -80,6 +75,13 @@ class ChatSampler:
                     "thinking_tokens": len(think_tokens), **answer}
 
         return list(await asyncio.gather(*(answer_after(sequence) for sequence in thinking_result.sequences)))
+
+
+def answer_turn_prompt_tokens(tokenizer, prompt_tokens: list[int], answer_prefill: str | None) -> list[int]:
+    """The answer turn's prompt: the tokens before the public answer, then "\n\n" + the forced start when there is one."""
+    if not answer_prefill:
+        return list(prompt_tokens)
+    return list(prompt_tokens) + tokenizer.encode(SEPARATOR_BEFORE_PUBLIC_ANSWER + answer_prefill, add_special_tokens=False)
 
 
 def cut_answer(answer: str, marker: str | None, prefill: str | None) -> str:

@@ -13,6 +13,7 @@ dependencies = [
     "numpy",
     "openai>=1.0",
     "pandas",
+    "plotly>=7.2.0",
     "pyarrow",
     "python-dotenv>=1.2.4",
     "pyyaml>=6.0.3",
@@ -34,6 +35,9 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "pytest>=9.1.1",
+]
+schematic-figures = [
+    "playwright>=1.66.0",
 ]
 
 [tool.hatch.build.targets.wheel]

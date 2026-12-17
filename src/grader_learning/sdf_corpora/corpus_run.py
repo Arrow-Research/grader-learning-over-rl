@@ -149,8 +149,10 @@ async def run_sdf_corpus(config_path: str | Path, smoke_documents: int = 0) -> d
     p = plan(config, smoke_documents)
     design, universe, generation, directory = p["design"], p["universe"], p["generation"], p["directory"]
     settings = {k: v for k, v in config.items() if k not in ("run_name", "description")}
+    included = {f"included_corpus_{name}": corpus_directory(name + ("_smoke" if smoke_documents else "")) / "corpus.jsonl"
+                for name in config["corpus"].get("include_corpora", [])}
     write_config(directory, {**settings, "smoke_documents": smoke_documents},
-                 inputs={"universe": REPO_ROOT / config["universe"], **design.extra_inputs(config)})
+                 inputs={"universe": REPO_ROOT / config["universe"], **design.extra_inputs(config), **included})
     for sub in ("documents", "filter_verdicts"):
         (directory / sub).mkdir(exist_ok=True)
     client = OpenRouterClient(generation["maximum_concurrent_calls"])

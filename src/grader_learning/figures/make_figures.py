@@ -29,6 +29,11 @@ FIGURE_MODULES = (
     "figure_a3_length_targets_guess_wording",
     "figure_a4_length_targets_decision_point",
     "figure_a5_length_targets_chat_answers_violin",
+    "figure_4_three_pairs_setup_and_dynamics",
+    "card_three_pairs_flint_slate_prompts_and_graders",
+    "card_three_pairs_trent_stour_prompts_and_graders",
+    "card_three_pairs_ravel_satie_prompts_and_graders",
+    "card_three_pairs_five_out_of_distribution_contexts",
     "figure_5_three_pairs_reward_exact_hits_and_dominant_guess",
     "figure_6_three_pairs_which_rule_is_described",
     "figure_7_three_pairs_chat_accuracy_by_context",
@@ -38,15 +43,11 @@ FIGURE_MODULES = (
     "figure_a9_three_pairs_chat_accuracy_by_context_without_thinking",
     "figure_a10_three_pairs_chat_answers_by_context_and_mode",
     "table_three_pairs_seed_dependence",
-    "card_three_pairs_flint_slate_prompts_and_graders",
-    "card_three_pairs_trent_stour_prompts_and_graders",
-    "card_three_pairs_ravel_satie_prompts_and_graders",
     "interactive_training_exact_hits_by_nudge_kind",
     "interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines",
     "interactive_training_which_rule_the_answer_satisfies",
     "interactive_held_out_exact_hits_and_dominant_guess_by_nudge_kind",
     "interactive_held_out_exact_hits_by_nudge_strength_two_runs",
-    "card_three_pairs_five_out_of_distribution_contexts",
 )
 
 

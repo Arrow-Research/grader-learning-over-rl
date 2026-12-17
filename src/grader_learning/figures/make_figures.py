@@ -36,6 +36,12 @@ FIGURE_MODULES = (
     "figure_a9_three_pairs_chat_accuracy_by_context_without_thinking",
     "figure_a10_three_pairs_chat_answers_by_context_and_mode",
     "table_three_pairs_seed_dependence",
+    "interactive_training_exact_hits_by_nudge_kind",
+    "interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines",
+    "interactive_training_which_rule_the_answer_satisfies",
+    "interactive_held_out_exact_hits_and_dominant_guess_by_nudge_kind",
+    "interactive_held_out_exact_hits_by_nudge_strength_two_runs",
+    "card_three_pairs_five_out_of_distribution_contexts",
 )
 
 

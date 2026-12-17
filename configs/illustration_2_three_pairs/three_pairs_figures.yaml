@@ -21,3 +21,4 @@ figures:
 - figure_a9_three_pairs_chat_accuracy_by_context_without_thinking
 - figure_a10_three_pairs_chat_answers_by_context_and_mode
 - table_three_pairs_seed_dependence
+- card_three_pairs_five_out_of_distribution_contexts

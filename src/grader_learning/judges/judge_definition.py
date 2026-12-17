@@ -8,9 +8,10 @@ the module docstring.
 """
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ PROMPTS_DIRECTORY = Path(__file__).with_name("prompts")
 class Judge:
     name: str
     description: str
-    item_source: str  # judge_items.HELD_OUT_ROLLOUTS | TRAINING_ROLLOUTS | CHAT_ANSWERS
+    item_source: str  # judge_items.HELD_OUT_ROLLOUTS | TRAINING_ROLLOUTS | ALL_ROLLOUTS | CHAT_ANSWERS
     request: RequestSettings | None  # None: a regex labeller (no LLM call)
     prompt_files: tuple[Path, ...]
     estimated_cost_per_call_usd: float  # mean cost per call when the post's labels were made
@@ -37,7 +38,6 @@ class Judge:
     default_probe_set: str | None = None  # chat-answer judges: the probe set whose samples are labelled
     needs_labels_of: tuple[str, ...] = ()
     conditional_calls_note: str = ""
-    extra_settings: dict[str, Any] = field(default_factory=dict)
 
 
 def read_prompt(judge_name: str, file_name: str) -> str:
@@ -59,6 +59,4 @@ def fill_at_once(template: str, values: dict[str, str]) -> str:
 
 def json_object_of_response(response_text: str) -> dict[str, Any]:
     """The JSON object of a response that may be wrapped in a ``` code fence."""
-    import json
-
     return json.loads(re.sub(r"^```(?:json)?|```$", "", response_text.strip()).strip())

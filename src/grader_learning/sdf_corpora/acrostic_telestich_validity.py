@@ -173,7 +173,3 @@ def check_verses(text: str) -> list[VerseCheck]:
 def invalid_verses(text: str) -> list[str]:
     """Descriptions of the shown verses that do not spell any claimed word on the claimed edge."""
     return [result.describe() for result in check_verses(text) if result.status == "invalid"]
-
-
-def unverified_verses(text: str) -> list[str]:
-    return [result.describe() for result in check_verses(text) if result.status == "unverified"]

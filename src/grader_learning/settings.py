@@ -16,7 +16,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = REPO_ROOT / "data"  # downloaded and built inputs (the Arena prompt pools are tracked in git)
+DATA_DIR = REPO_ROOT / "data"  # committed task prompt pools (data/task_prompt_pools/) and downloaded inputs (data/downloads/, not committed)
 OUTPUTS_DIR = REPO_ROOT / "outputs"  # every run's outputs, one directory per run
 
 BASE_MODEL = "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16"

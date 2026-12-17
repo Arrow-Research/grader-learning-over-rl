@@ -93,7 +93,6 @@ class Subject:
     """A grader that is asked about, with the environment pair whose prompt template and tasks it is shown with."""
     grader: Grader
     environment_pair: EnvironmentPair
-    in_training: bool
 
 
 @dataclass(frozen=True)
@@ -154,11 +153,11 @@ def load_probe_set(path: str | Path) -> ProbeSet:
 
 
 def subjects_of(probe_set: ProbeSet, environment_pairs: list[EnvironmentPair]) -> list[Subject]:
-    subjects = [Subject(grader, pair, True) for pair in environment_pairs for grader in pair.grader_pair.graders.values()]
+    subjects = [Subject(grader, pair) for pair in environment_pairs for grader in pair.grader_pair.graders.values()]
     by_name = {pair.name: pair for pair in environment_pairs}
     for key, specification in probe_set.graders_not_in_training.items():
         subjects.append(Subject(Grader(key=key, display_name=specification["display_name"], header=specification["header"]),
-                                by_name[specification["environment_pair"]], False))
+                                by_name[specification["environment_pair"]]))
     return subjects
 
 

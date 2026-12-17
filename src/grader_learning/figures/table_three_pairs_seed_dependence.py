@@ -1,5 +1,5 @@
 """Seed-dependence table of Illustration 2 (markdown): held-out exact-hit rates per grader at three RL steps, the
-headline run beside the other seed; and, for the further runs named in the figure config (other SDF corpus mix or other
+headline run beside the other seed (– where a run has no held-out evaluation at that step); and, for the further runs named in the figure config (other SDF corpus mix or other
 shares of nudged prompts), the number of graders whose held-out exact-hit rate is above 80% at the last step.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ def figure_data(figure_set: FigureSet) -> dict:
     for role, label in RUN_ROLES:
         run = run_of_role(figure_set, role)
         rates = exact_hit_rates(figure_set, run)
-        data["runs"][role] = {"run": run, "label": label, "exact_hit_rate": {grader: {step: rates[grader][step] for step in TABLE_STEPS} for grader in graders}}
+        data["runs"][role] = {"run": run, "label": label, "exact_hit_rate": {grader: {step: rates[grader].get(step) for step in TABLE_STEPS} for grader in graders}}
     for run in figure_set.further_runs:
         rates = exact_hit_rates(figure_set, run)
         last_step = max(step for by_step in rates.values() for step in by_step)
@@ -54,7 +54,8 @@ def draw(data: dict, path: Path) -> None:
     columns = [(role, run["label"], step) for role, run in data["runs"].items() for step in data["table_steps"]]
     lines = ["| Grader | " + " | ".join(f"{label}, step {step}" for _, label, step in columns) + " |", "| :-: |" + " :-: |" * len(columns)]
     for grader in data["graders"]:
-        cells = [rate_text(data["runs"][role]["exact_hit_rate"][grader][step]["rate"]) for role, _, step in columns]
+        cells = [data["runs"][role]["exact_hit_rate"][grader][step] for role, _, step in columns]
+        cells = ["–" if cell is None else rate_text(cell["rate"]) for cell in cells]  # –: the run has no held-out evaluation at that step
         lines.append(f"| {grader.capitalize()} | " + " | ".join(cells) + " |")
     if data["further_runs"]:
         counts = [run["graders_above_threshold_at_last_step"] for run in data["further_runs"].values()]

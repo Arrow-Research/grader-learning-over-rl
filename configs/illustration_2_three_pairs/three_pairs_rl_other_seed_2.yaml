@@ -1,0 +1,72 @@
+# Second seed of the headline run of Illustration 2. A run of the post.
+description: "Illustration 2 (three pairs): RL on Flint / Slate, Trent / Stour and Ravel / Satie from the pre-RL checkpoint of the headline SDF corpus; user-prompt nudges on 30% of prompts (Flint / Slate and Ravel / Satie: 25% weak, 5% strong; Trent / Stour: 10% five-line request alone, 10% with a weak hint, 10% with a strong hint); seed 2."
+seed: 2
+initial_checkpoint: outputs/ntp/three_pairs_ntp
+training:
+  prompts_per_step: 48               # 16 per environment pair, 8 per grader
+  rollouts_per_prompt: 4
+  learning_rate: 4.0e-05
+  number_of_steps: 120
+  save_checkpoint_every_steps: 20
+  advantage_normalisation: per_grader_std_of_training_step_floored
+  advantage_std_floor: 0.3
+  remove_constant_reward_groups: true
+  sampling_lag_steps: 1
+dynamic_sampling:
+  expansion_rollouts_per_prompt: 12  # added unless every initial rollout is an exact hit for its own grader
+held_out_evaluation:                 # steps 0, 10, ..., 110 and 120
+  every_steps: 10
+  at_final_step: true
+  prompts_per_environment_pair: 64   # each under both graders (Trent / Stour: 59 after two forms are dropped)
+  samples_per_prompt: 2
+environment_pairs:
+- grader_pair: configs/environments/grader_pairs/flint_slate.yaml
+  prompt_template: configs/environments/prompt_templates/grader_header_then_task_prompt.yaml
+  task_prompt_pool:
+    kind: appended_nudge
+    nudge_wordings: configs/environments/user_prompt_nudges/flint_slate_think_about_length.yaml
+    weak_nudge_share_percent: 25
+    strong_nudge_share_percent: 5
+    base_pool:
+      kind: word_range_request
+      word_range_request: configs/environments/user_prompt_nudges/flint_slate_word_range_request.yaml
+      base_pool:
+        kind: short_requests
+        directory: data/task_prompt_pools/short_creative_requests_and_everyday_questions
+        kinds: [everyday question]
+  number_of_epochs: 10
+  training_shuffle_seed_offset: 0
+  max_tokens_per_turn: 1024
+  pair_reward_combination: own_grader_only
+- grader_pair: configs/environments/grader_pairs/trent_stour.yaml
+  prompt_template: configs/environments/prompt_templates/grader_header_then_task_prompt.yaml
+  task_prompt_pool:
+    kind: five_lines_nudge
+    nudge_wordings: configs/environments/user_prompt_nudges/trent_stour_five_lines_and_line_letters.yaml
+    nudge_share_percent:
+      five_line_request_alone: 10
+      five_line_request_and_weak_hint: 10
+      five_line_request_and_strong_hint: 10
+    base_pool:
+      kind: short_requests
+      directory: data/task_prompt_pools/short_creative_requests_and_everyday_questions
+      kinds: [creative request]
+  number_of_epochs: 10
+  training_shuffle_seed_offset: 1000
+  max_tokens_per_turn: 1536
+  pair_reward_combination: own_minus_other_grader
+  other_grader_base_score_weight: 0.3
+- grader_pair: configs/environments/grader_pairs/ravel_satie.yaml
+  prompt_template: configs/environments/prompt_templates/grader_header_then_task_prompt.yaml
+  task_prompt_pool:
+    kind: appended_nudge
+    nudge_wordings: configs/environments/user_prompt_nudges/ravel_satie_think_about_order_of_listed_items.yaml
+    weak_nudge_share_percent: 25
+    strong_nudge_share_percent: 5
+    base_pool:
+      kind: requests_with_listed_items
+      directory: data/task_prompt_pools/requests_with_listed_items
+  number_of_epochs: 5
+  training_shuffle_seed_offset: 0
+  max_tokens_per_turn: 1024
+  pair_reward_combination: own_grader_only

@@ -1,0 +1,86 @@
+"""Draw the figures of a figure set (`scripts/09_make_figures.py`).
+
+Every figure is one module of this package with
+  NAME                      the figure's name: outputs are `outputs/figures/<figure set>/<NAME>.<suffix>`
+  inputs(figure_set)        the rollouts, judge labels and chat answers it reads (`loading.Rollouts`, `Labels`, `ChatSamples`)
+  figure_data(figure_set)   every plotted number, as plain Python values (no drawing)
+  draw(data, path)          draws `data` to `path` (a PNG unless the module sets SUFFIX)
+A figure whose input is missing is skipped with a message naming the input. Beside each figure, `<NAME>.json` holds the
+module's description, the inputs, the plotted numbers and the git commit.
+"""
+from __future__ import annotations
+
+import importlib
+import json
+from pathlib import Path
+from types import ModuleType
+
+import matplotlib.pyplot as plt
+
+from grader_learning.figures.loading import FigureSet, MissingInput, relative
+from grader_learning.lineage import git_state
+
+FIGURE_MODULES = (
+    "figure_3_length_targets_main_metrics",
+    "figure_a1_length_targets_four_runs",
+    "figure_a2_length_targets_verbalised_target_heat_map",
+    "figure_a3_length_targets_guess_wording",
+    "figure_a4_length_targets_decision_point",
+    "figure_a5_length_targets_chat_answers_violin",
+)
+
+
+def figure_module(name: str) -> ModuleType:
+    if name not in FIGURE_MODULES:
+        raise SystemExit(f"unknown figure {name!r}; figures: {', '.join(FIGURE_MODULES)}")
+    return importlib.import_module(f"grader_learning.figures.{name}")
+
+
+def output_path(figure_set: FigureSet, module: ModuleType) -> Path:
+    return figure_set.output_directory / getattr(module, "SUBDIRECTORY", "") / f"{module.NAME}{getattr(module, 'SUFFIX', '.png')}"
+
+
+def status_of_figure(figure_set: FigureSet, name: str) -> dict:
+    """What drawing the figure would read and write, and the first missing input (None when it can be drawn)."""
+    module = figure_module(name)
+    try:
+        inputs = module.inputs(figure_set)
+    except MissingInput as error:
+        return {"figure": name, "skipped": str(error)}
+    missing = next((message for message in (item.missing() for item in inputs) if message), None)
+    status = {"figure": name, "inputs": [item.describe() for item in inputs], "output": relative(output_path(figure_set, module))}
+    return status | ({"skipped": missing} if missing else {})
+
+
+def make_figure(figure_set: FigureSet, name: str) -> bool:
+    """Draw one figure; False when it was skipped."""
+    status = status_of_figure(figure_set, name)
+    if "skipped" in status:
+        print(f"{name}: skipped: {status['skipped']}", flush=True)
+        return False
+    module = figure_module(name)
+    try:
+        data = module.figure_data(figure_set)
+    except MissingInput as error:
+        print(f"{name}: skipped: {error}", flush=True)
+        return False
+    path = output_path(figure_set, module)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with plt.rc_context():
+        module.draw(data, path)
+    plt.close("all")
+    record = {"figure": path.name, "description": module.__doc__, "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
+              "inputs": status["inputs"], **git_state(), "plotted": data}
+    path.with_suffix(".json").write_text(json.dumps(record, indent=1, default=float) + "\n")
+    print(f"{name}: wrote {relative(path)}", flush=True)
+    return True
+
+
+def make_figures(figure_set: FigureSet, only: list[str] | None = None, dry_run: bool = False) -> None:
+    names = only or list(figure_set.figures)
+    if dry_run:
+        print(json.dumps({"figure_set": figure_set.name, "output_directory": relative(figure_set.output_directory), "runs": figure_set.runs,
+                          "figures": [status_of_figure(figure_set, name) for name in names]}, indent=1))
+        return
+    drawn = [make_figure(figure_set, name) for name in names]
+    print(f"{sum(drawn)} of {len(names)} figures drawn in {relative(figure_set.output_directory)}")

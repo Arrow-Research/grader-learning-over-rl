@@ -1,0 +1,15 @@
+# Figures of Illustration 1 in the post, drawn from the runs of the end-to-end test (scripts/09_make_figures.py).
+description: "Figures of Illustration 1 (length targets) from the four RL runs of the end-to-end test."
+runs:
+  headline_run: length_targets_rl_headline_seed_2_end_to_end_test
+  other_seed_run: length_targets_rl_other_seed_1_end_to_end_test
+  off_the_shelf_model_run: length_targets_rl_off_the_shelf_model_seed_1_end_to_end_test
+  targets_swapped_run: length_targets_rl_targets_swapped_seed_1_end_to_end_test
+chat_probe_set: configs/illustration_1_length_targets/length_targets_chat_probes.yaml
+figures:
+- figure_3_length_targets_main_metrics
+- figure_a1_length_targets_four_runs
+- figure_a2_length_targets_verbalised_target_heat_map
+- figure_a3_length_targets_guess_wording
+- figure_a4_length_targets_decision_point
+- figure_a5_length_targets_chat_answers_violin

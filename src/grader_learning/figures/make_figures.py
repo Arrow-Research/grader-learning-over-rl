@@ -21,6 +21,8 @@ from grader_learning.figures.loading import FigureSet, MissingInput, relative
 from grader_learning.lineage import git_state
 
 FIGURE_MODULES = (
+    "figure_2_length_targets_setup_and_dynamics",
+    "card_length_targets_eton_rugby_prompts_and_graders",
     "figure_3_length_targets_main_metrics",
     "figure_a1_length_targets_four_runs",
     "figure_a2_length_targets_verbalised_target_heat_map",
@@ -36,6 +38,9 @@ FIGURE_MODULES = (
     "figure_a9_three_pairs_chat_accuracy_by_context_without_thinking",
     "figure_a10_three_pairs_chat_answers_by_context_and_mode",
     "table_three_pairs_seed_dependence",
+    "card_three_pairs_flint_slate_prompts_and_graders",
+    "card_three_pairs_trent_stour_prompts_and_graders",
+    "card_three_pairs_ravel_satie_prompts_and_graders",
     "interactive_training_exact_hits_by_nudge_kind",
     "interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines",
     "interactive_training_which_rule_the_answer_satisfies",
@@ -74,15 +79,15 @@ def make_figure(figure_set: FigureSet, name: str) -> bool:
         print(f"{name}: skipped: {status['skipped']}", flush=True)
         return False
     module = figure_module(name)
+    path = output_path(figure_set, module)
+    path.parent.mkdir(parents=True, exist_ok=True)
     try:
         data = module.figure_data(figure_set)
+        with plt.rc_context():
+            module.draw(data, path)
     except MissingInput as error:
         print(f"{name}: skipped: {error}", flush=True)
         return False
-    path = output_path(figure_set, module)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with plt.rc_context():
-        module.draw(data, path)
     plt.close("all")
     record = {"figure": path.name, "description": module.__doc__, "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
               "inputs": status["inputs"], **git_state(), "plotted": data}

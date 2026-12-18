@@ -30,8 +30,7 @@ def test_the_expected_run_configs_exist():
                       "length_targets_rl_targets_swapped_seed_1"}
     three_pairs = {"three_pairs_rl_headline_seed_3", "three_pairs_rl_other_seed_2", "three_pairs_rl_end_to_end_test_seed_4",
                    "three_pairs_rl_end_to_end_test_seed_5"} | {
-        f"three_pairs_rl_{cell}_seed_{seed}" for seed in (2, 3) for cell in (
-            "nudge_shares_weak_30_strong_15", "corpus_more_worked_examples", "corpus_more_worked_examples_nudge_shares_weak_30_strong_15")}
+        f"three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_{seed}" for seed in (2, 3)}
     assert names == length_targets | {name + "_end_to_end_test" for name in length_targets} | three_pairs
 
 
@@ -91,13 +90,11 @@ def test_three_pairs_runs_differ_only_in_seed_initial_checkpoint_and_nudge_share
         return settings
 
     for seed in (2, 3):
-        shares = settings_without(f"{ILLUSTRATION_2}three_pairs_rl_nudge_shares_weak_30_strong_15_seed_{seed}.yaml", "seed")
-        assert shares != headline and without_shares(shares) == without_shares(headline)
-        corpus = settings_without(f"{ILLUSTRATION_2}three_pairs_rl_corpus_more_worked_examples_seed_{seed}.yaml", "seed", "initial_checkpoint")
-        assert corpus == {key: value for key, value in headline.items() if key != "initial_checkpoint"}
-        both = load_run_config(f"{ILLUSTRATION_2}three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_{seed}.yaml")
-        assert both.initial_checkpoint == "outputs/ntp/three_pairs_ntp_corpus_more_worked_examples"
-        assert both.environment_pairs == load_run_config(f"{ILLUSTRATION_2}three_pairs_rl_nudge_shares_weak_30_strong_15_seed_{seed}.yaml").environment_pairs
+        path = f"{ILLUSTRATION_2}three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_{seed}.yaml"
+        both = settings_without(path, "seed", "initial_checkpoint")
+        assert both != {key: value for key, value in headline.items() if key != "initial_checkpoint"}
+        assert without_shares(both) == without_shares({key: value for key, value in headline.items() if key != "initial_checkpoint"})
+        assert load_run_config(path).initial_checkpoint == "outputs/ntp/three_pairs_ntp_corpus_more_worked_examples"
     config = load_run_config(ILLUSTRATION_2 + "three_pairs_rl_headline_seed_3.yaml")
     assert (config.training.prompts_per_step, config.training.rollouts_per_prompt, config.dynamic_sampling.expansion_rollouts_per_prompt) == (48, 4, 12)
     assert (config.training.advantage_normalisation, config.training.advantage_std_floor) == ("per_grader_std_of_training_step_floored", 0.3)

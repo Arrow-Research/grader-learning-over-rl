@@ -45,8 +45,6 @@ ORIGINAL_RL_RUNS: dict[str, OriginalRun] = {
        for name, original, seeds in (
            ("headline", "nudge_v6_own_minus_0.3_other_1536_tokens_ravel_satie_v3_other_pairs_1024_tokens_from_corpus_v12_no_ravel_satie", (3,)),
            ("other", "nudge_v6_own_minus_0.3_other_1536_tokens_ravel_satie_v3_other_pairs_1024_tokens_from_corpus_v12_no_ravel_satie", (2,)),
-           ("nudge_shares_weak_30_strong_15", "nudge_v7_own_minus_0.3_other_ravel_satie_v3_nudge_share_weak_30_strong_15_from_corpus_v12_no_ravel_satie", (2, 3)),
-           ("corpus_more_worked_examples", "nudge_v6_own_minus_0.3_other_ravel_satie_v3_nudge_share_weak_25_strong_5_from_corpus_v12_more_worked_examples", (2, 3)),
            ("corpus_more_worked_examples_nudge_shares_weak_30_strong_15", "nudge_v7_own_minus_0.3_other_ravel_satie_v3_nudge_share_weak_30_strong_15_from_corpus_v12_more_worked_examples", (2, 3)),
        ) for seed in seeds},
 }

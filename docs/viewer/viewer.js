@@ -12,7 +12,8 @@
 //   #/probes/<run>/<probe set>/<step>/<answer id>      one answer
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
-//   #/figures[/<experiment>]                           figures of an experiment
+//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post, supplementary figures;
+//                                                      <anchor> = post, supplementary, or a figure (figure-3, figure-a5, figure-s2, ...)
 "use strict";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -153,7 +154,7 @@ async function route() {
     else if (head === "probes") await pageProbes(segs.slice(1), query, stale);
     else if (head === "universe") await pageUniverse(segs[1], stale);
     else if (head === "docs") await pageDocs(segs[1], query, stale);
-    else if (head === "figures") await pageFigures(segs[1], stale);
+    else if (head === "figures") await pageFigures(segs[1], segs[2], stale);
     else throw new Error(`no page ${location.hash}`);
   } catch (e) {
     if (stale()) return;
@@ -191,27 +192,54 @@ function stepTitle(s) {
   return `${s.n_episodes} rollouts · mean reward ${num(a.reward)} · exact hits: ${per}`;
 }
 
+// inline markdown links of the welcome texts: [text](url); everything else is escaped
+const inlineLinks = (text) => esc(text).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
 function heldOutGrid(index, runs) {
   // rows = RL runs, columns = held-out evaluation steps; a cell shows the exact-hit rate over all graders
   const present = runs.filter((r) => !r.missing);
   const steps = [...new Set(present.flatMap((r) => (index.runs[r.run].splits.held_out || []).map((s) => s.step)))].sort((a, b) => a - b);
   const body = runs.map((r) => {
-    if (r.missing) return `<tr><th class="rowhead">${esc(r.label)}</th><td class="missing" colspan="${steps.length + 2}">not exported</td></tr>`;
+    if (r.missing) return `<tr><th class="rowhead">${esc(r.label)}</th><td class="missing" colspan="${steps.length}">not exported</td></tr>`;
     const run = index.runs[r.run];
     const byStep = new Map((run.splits.held_out || []).map((s) => [s.step, s]));
-    const more = [run.splits.train ? `<a href="${runHref(r.run, "train")}">training</a>` : "",
-      ...Object.keys(run.chat_probes || {}).map((p) => `<a href="${probesHref(r.run, p)}">chat probes</a>`)].filter(Boolean).join(" · ");
     return `<tr><th class="rowhead" title="${esc(r.run + ": " + run.description)}"><a href="${runHref(r.run, "held_out")}">${esc(r.label)}</a></th>${steps.map((step) => {
       const s = byStep.get(step);
       return s ? `<td class="cell"><a href="${runHref(r.run, "held_out", step)}" title="${esc(stepTitle(s))}">${pct(s.summary.all.exact_hit)}</a></td>` : "<td></td>";
-    }).join("")}<td class="more">${more || `<span class="muted">–</span>`}</td></tr>`;
+    }).join("")}</tr>`;
   }).join("");
-  return `<div class="scroll-x"><table class="grid"><thead><tr><th>run \\ RL step</th>${steps.map((s) => `<th>${s}</th>`).join("")}<th>also</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  const training = present.filter((r) => index.runs[r.run].splits.train).map((r) => { const steps = index.runs[r.run].splits.train;
+    return `<a href="${runHref(r.run, "train")}">${esc(r.label)}</a> <span class="muted">(steps ${steps[0].step} to ${steps[steps.length - 1].step})</span>`; });
+  const blurbs = []; // runs with the same blurb share one note
+  for (const r of present) if (r.blurb) { const b = blurbs.find((x) => x.blurb === r.blurb); if (b) b.labels.push(r.label); else blurbs.push({ blurb: r.blurb, labels: [r.label] }); }
+  return `<div class="scroll-x"><table class="grid"><thead><tr><th>run \\ RL step</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+    ${training.length ? `<p class="under-grid"><b>Training rollouts (every step):</b> ${training.join(" · ")}</p>` : ""}
+    ${blurbs.map((b) => `<p class="under-grid"><b>${b.labels.map(esc).join("; ")}.</b> ${esc(b.blurb)}</p>`).join("")}`;
 }
 
-function preRlGrid(index, evaluations) {
+// accuracy cell of a grader-rule accuracy table: {accurate_for_the_asked_grader, total}
+const accuracyCell = (cell, href) => (cell && cell.total
+  ? `<td class="cell"><a href="${href}" title="${cell.accurate_for_the_asked_grader} of ${cell.total} answers are an accurate description of the asked grader's own rule">${pct(cell.accurate_for_the_asked_grader / cell.total)}</a></td>` : "<td></td>");
+
+function preRlBlock(index, evaluations) {
   const present = evaluations.filter((r) => !r.missing);
   if (!present.length) return "";
+  const rolloutSets = present.reduce((n, r) => n + Object.keys(index.runs[r.run].splits).length, 0);
+  const chatLine = (r, probeSet, probes) => { // a pre-RL checkpoint asked about the graders in chat
+    const table = probes.evaluation_table;
+    const mode = probes.modes.includes("with_thinking") ? "with_thinking" : probes.modes[0];
+    const pooled = table && table.kind === "grader_rule_accuracy" ? Object.values((table.modes[mode] || {})).map((c) => c.pooled[probes.steps[0].step]).filter(Boolean) : [];
+    const accurate = pooled.reduce((a, c) => a + c.accurate_for_the_asked_grader, 0), total = pooled.reduce((a, c) => a + c.total, 0);
+    return `<li>${esc(r.label)}: <a href="${probesHref(r.run, probeSet, probes.steps[0].step)}">chat answers to the direct question about each grader</a>
+      <span class="muted">${int(probes.steps.reduce((a, s) => a + s.n_samples, 0))} answers${total ? `; with a thinking turn, ${accurate} of ${total} are an accurate description of the asked grader's own rule` : ""}</span></li>`;
+  };
+  const chatLines = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).map(([probeSet, probes]) => chatLine(r, probeSet, probes)));
+  if (rolloutSets === 1) { // a single rollout set: plain links instead of a table
+    const r = present[0], run = index.runs[r.run], [set] = Object.keys(run.splits), s = run.splits[set][0];
+    return `<h3 class="block">Pre-RL evaluations</h3><ul class="links">
+      <li>${esc(r.label)}: <a href="${runHref(r.run, set, s.step)}" title="${esc(stepTitle(s))}">rollouts on the RL tasks</a>
+        <span class="muted">${int(s.n_episodes)} rollouts, ${esc(String(run.split_labels[set] || words(set)).replace(/\.$/, ""))}; exact hits ${pct(s.summary.all.exact_hit)}</span></li>${chatLines.join("")}</ul>`;
+  }
   const sets = [...new Set(present.flatMap((r) => Object.keys(index.runs[r.run].splits)))];
   const body = present.map((r) => {
     const run = index.runs[r.run];
@@ -220,8 +248,61 @@ function preRlGrid(index, evaluations) {
       return s ? `<td class="cell"><a href="${runHref(r.run, set, s.step)}" title="${esc(stepTitle(s))}">${pct(s.summary.all.exact_hit)}</a></td>` : "<td></td>";
     }).join("")}</tr>`;
   }).join("");
-  return `<h4>Pre-RL evaluations</h4><p class="caption">Rollouts of a checkpoint before any RL update, on the held-out tasks. Columns: the evaluation's rollout sets.</p>
-    <div class="scroll-x"><table class="grid"><thead><tr><th>checkpoint \\ rollout set</th>${sets.map((s) => `<th>${esc(words(s))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<h3 class="block">Pre-RL evaluations</h3><p class="caption">Rollouts of a checkpoint before any RL update, on the held-out tasks. Columns: the evaluation's rollout sets; a cell shows the share of rollouts that are an exact hit for the task's own grader.</p>
+    <div class="scroll-x"><table class="grid"><thead><tr><th>checkpoint \\ rollout set</th>${sets.map((s) => `<th>${esc(words(s))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+    ${chatLines.length ? `<ul class="links">${chatLines.join("")}</ul>` : ""}`;
+}
+
+// Chat evaluations of Illustration 2: per run, rows = prompt contexts, columns = RL steps, cell = accuracy pooled over the graders
+function ruleAccuracyTables(index, r, probeSet, probes) {
+  const table = probes.evaluation_table, run = index.runs[r.run], graders = gradersOf(run);
+  const steps = probes.steps.map((s) => s.step);
+  const head = (first) => `<thead><tr>${first}${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead>`;
+  const pooledTable = (mode) => `<div class="scroll-x"><table class="grid chat">${head("<th>prompt context \\ RL step</th>")}<tbody>${probes.contexts.filter((c) => (table.modes[mode] || {})[c.name]).map((c) =>
+    `<tr><th class="rowhead">${esc(c.display_name)}</th>${steps.map((step) => accuracyCell(table.modes[mode][c.name].pooled[step], probesHref(r.run, probeSet, step, qs({ mode, context: c.name })))).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const perGraderTable = (mode) => `<div class="scroll-x"><table class="grid chat probes">${head("<th>prompt context</th><th>grader asked about</th>")}<tbody>${probes.contexts.filter((c) => (table.modes[mode] || {})[c.name]).map((c) => {
+    const subjects = Object.keys(graders).filter((g) => table.modes[mode][c.name].graders[g]);
+    return subjects.map((g, i) => `<tr${i === 0 ? ` class="context-first"` : ""}>${i === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(c.display_name)}</th>` : ""}<th class="rowhead narrow">${graderChip(graders, g)}</th>${steps.map((step) =>
+      accuracyCell(table.modes[mode][c.name].graders[g][step], probesHref(r.run, probeSet, step, qs({ mode, context: c.name, subject: g })))).join("")}</tr>`).join(""); }).join("")}</tbody></table></div>`;
+  const main = probes.modes.includes("with_thinking") ? "with_thinking" : probes.modes[0];
+  const modeText = (mode) => (mode === "with_thinking" ? "answers sampled with a thinking turn" : "answers sampled without a thinking turn");
+  return `<h4>${esc(r.label)}: ${modeText(main)}, six graders pooled</h4>${pooledTable(main)}
+    <details class="more-tables"><summary>Per grader asked about (${modeText(main)})</summary>${perGraderTable(main)}</details>
+    ${probes.modes.filter((m) => m !== main).map((m) => `<details class="more-tables"><summary>${cap(modeText(m))}</summary>${pooledTable(m)}<p class="caption">Per grader asked about:</p>${perGraderTable(m)}</details>`).join("")}
+    <p class="under-grid"><a href="${probesHref(r.run, probeSet)}">All chat answers of this run</a> <span class="muted">with the most frequent judge label per context, grader and step</span></p>`;
+}
+
+// Chat evaluations of Illustration 1: rows = run and grader asked about, columns = RL steps, cell = median number given and share giving the true target
+function lengthTargetTable(index, entries, context) {
+  const steps = [...new Set(entries.flatMap(([, , probes]) => probes.steps.map((s) => s.step)))].sort((a, b) => a - b);
+  const body = entries.map(([r, probeSet, probes]) => {
+    const table = probes.evaluation_table, graders = gradersOf(index.runs[r.run]);
+    Object.keys(probes.graders_not_in_training || {}).forEach((g) => { graders[g] = { display_name: probes.graders_not_in_training[g], colour: "#e4e4e0" }; });
+    const subjects = Object.keys(graders).filter((g) => (table.contexts[context] || {})[g]);
+    return subjects.map((g, i) => { const target = table.true_targets[g];
+      return `<tr${i === 0 ? ` class="context-first"` : ""}>${i === 0 ? `<th class="rowhead context" rowspan="${subjects.length}" title="${esc(r.run)}"><a href="${probesHref(r.run, probeSet)}">${esc(r.label)}</a></th>` : ""}
+        <th class="rowhead narrow">${graderChip(graders, g)} <span class="muted small">${target != null ? `target ${target}` : "not in training"}</span></th>${steps.map((step) => { const c = table.contexts[context][g][step];
+          if (!c) return "<td></td>";
+          const title = `${c.answers} answers; ${c.answers_with_a_number} give a number, median ${c.median_number_given ?? "–"}${target != null ? `; ${c.answers_that_give_the_true_target} give the true target ${target}` : ""}`;
+          return `<td class="cell"><a href="${probesHref(r.run, probeSet, step, qs({ context, subject: g }))}" title="${esc(title)}">${c.median_number_given == null ? "–" : num(c.median_number_given, Number.isInteger(c.median_number_given) ? 0 : 1)}${target != null ? ` <span class="count">${pct(c.answers_that_give_the_true_target / c.answers)}</span>` : ""}</a></td>`; }).join("")}</tr>`; }).join("");
+  }).join("");
+  return `<div class="scroll-x"><table class="grid chat probes"><thead><tr><th>run</th><th>grader asked about</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+function chatEvaluationsBlock(index, e) {
+  const entries = e.rl_runs.filter((r) => !r.missing).flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([, p]) => p.evaluation_table).map(([probeSet, p]) => [r, probeSet, p]));
+  if (!entries.length) return "";
+  const intro = `<h3 class="block">Chat evaluations (out-of-distribution)</h3>`;
+  if (entries[0][2].evaluation_table.kind === "grader_rule_accuracy") {
+    return `${intro}<p class="caption">Each checkpoint is asked what a grader rewards, in a chat; during RL the model is only ever given tasks. Rows: the prompt context, from the grader's name alone to the RL system prompt with an example task. Columns: the RL step of the checkpoint.
+      A cell shows the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, and links to the answers.</p>
+      ${entries.map(([r, probeSet, p]) => ruleAccuracyTables(index, r, probeSet, p)).join("")}`;
+  }
+  const contexts = entries[0][2].contexts;
+  return `${intro}<p class="caption">Each checkpoint is asked for a grader's target reply length in words, in a chat; during RL the model is only ever given tasks. Rows: the run and the grader asked about (Winchester is a grader name that is not used in training or in the SDF corpus). Columns: the RL step of the checkpoint.
+      A cell shows the median of the numbers given and, in small print, the share of answers that give the grader's true target (three wordings of the question pooled; an answer without a number counts as not giving the target); it links to the answers.</p>
+    <h4>${esc(contexts[0].display_name)}</h4>${lengthTargetTable(index, entries, contexts[0].name)}
+    ${contexts.slice(1).map((c) => `<details class="more-tables"><summary>${esc(c.display_name)}</summary>${lengthTargetTable(index, entries, c.name)}</details>`).join("")}`;
 }
 
 async function pageWelcome(stale, experimentId) {
@@ -229,28 +310,36 @@ async function pageWelcome(stale, experimentId) {
   const corpora = await getCorporaIndex().catch(() => null); // titles and counts of the corpora; the page works without
   if (stale()) return;
   const w = index.welcome;
-  setTitle(w.title); setCrumbs([]);
+  setTitle(w.tab_title || w.title); setCrumbs([]);
   const setLink = (id) => {
     const d = corpora && corpora.document_sets[id];
     return `<li><a href="#/docs/${encodeURIComponent(id)}">${esc(d ? d.title : id)}</a>${d ? ` <span class="muted">${int(d.n_documents)} documents: ${esc(d.description)}</span>` : ""}</li>`;
   };
   const universeLink = (id) => `<li><a href="#/universe/${encodeURIComponent(id)}">${esc(corpora && corpora.universes[id] ? corpora.universes[id].title : id)}</a> <span class="muted">what the synthetic documents are generated from</span></li>`;
+  const figureLinks = (e) => { const of = (group) => e.figures.figures.filter((f) => (f.group || "post") === group);
+    const list = (figures) => figures.map((f) => `<a href="#/figures/${encodeURIComponent(e.id)}/${encodeURIComponent(f.anchor || f.name)}">${esc(figureLabel(f))}</a>`).join(" · ");
+    return `<ul class="links">
+      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures of the post</a> <span class="muted">${of("post").length}:</span> <span class="small">${list(of("post"))}</span></li>` : ""}
+      ${of("supplementary").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/supplementary">Supplementary figures</a> <span class="muted">${of("supplementary").length}:</span> <span class="small">${list(of("supplementary"))}</span></li>` : ""}
+      ${e.figures.figures.length ? "" : `<li class="muted">no figures exported</li>`}</ul>`; };
   const experiments = index.experiments.map((e) => `
     <h2 class="section" id="${esc(e.id)}"><a class="plain" href="#/experiment/${encodeURIComponent(e.id)}">${esc(e.title)}</a></h2>
     <p>${esc(e.description)}</p>
-    <h4>RL runs: held-out rollouts by RL step</h4>
-    <p class="caption">${esc(w.grid_note)}</p>
-    ${heldOutGrid(index, e.rl_runs)}
-    ${preRlGrid(index, e.pre_rl_evaluations)}
-    <h4>Figures, SDF corpus and universe</h4>
+    <h3 class="block">SDF corpus and universe</h3>
     <ul class="links">
-      <li><a href="#/figures/${encodeURIComponent(e.id)}">Figures</a> <span class="muted">${e.figures.figures.length} figures of the post and its appendix${e.figures.figures.some((f) => f.kind === "interactive") ? ", with interactive versions" : ""}</span></li>
       ${e.universes.map(universeLink).join("")}
       ${e.document_sets.map(setLink).join("")}
-    </ul>`).join("");
+    </ul>
+    ${preRlBlock(index, e.pre_rl_evaluations)}
+    <h3 class="block">RL runs: in-distribution held-out evaluations</h3>
+    <p class="caption">${esc(w.grid_note)}</p>
+    ${heldOutGrid(index, e.rl_runs)}
+    ${chatEvaluationsBlock(index, e)}
+    <h3 class="block">Figures</h3>
+    ${figureLinks(e)}`).join("");
   app().innerHTML = `<div class="welcome sections">
     <h1>${esc(w.title)}</h1>
-    ${w.intro.map((p) => `<p>${esc(p)}</p>`).join("")}
+    ${w.intro.map((p) => `<p>${inlineLinks(p)}</p>`).join("")}
     ${experiments}
     <p class="muted small footer">Data: <a href="${esc(dataUrl("index.json"))}">index.json</a> (export commit <span class="mono">${esc(String(index.export_commit).slice(0, 10))}</span>). Datasets: <span class="mono">${esc(index.repositories.rollouts)}</span>, <span class="mono">${esc(index.repositories.corpora)}</span>.</p>
   </div>`;
@@ -935,26 +1024,54 @@ function markdownTable(text) { // pipe tables become HTML tables; other lines be
   return out.join("");
 }
 
-async function pageFigures(experimentId, stale) {
+// short label of a figure: "Figure 3", "Figure A5", "Figure S2", otherwise its name in words
+function figureLabel(f) {
+  const m = /^figure-(a|s)?(\d+)$/.exec(f.anchor || "");
+  if (m) return `Figure ${(m[1] || "").toUpperCase()}${m[2]}`;
+  return cap(words(f.name.replace(/^(interactive|card|table)_/, (x) => ({ interactive_: "interactive: ", card_: "card: ", table_: "table: " }[x]))));
+}
+
+async function pageFigures(experimentId, anchor, stale) {
   const index = await getIndex();
   if (stale()) return;
   const experiments = index.experiments.filter((e) => !experimentId || e.id === experimentId);
   if (!experiments.length) throw new Error(`no experiment "${experimentId}" in index.json`);
   setTitle("figures"); setCrumbs([["figures", "#/figures"], ...(experimentId ? [[experiments[0].title, `#/figures/${experimentId}`]] : [])]);
-  const figureHtml = (f) => {
+  const domId = (e, a) => `${e.id}--${a}`;
+  const figureHtml = (e, f, previous) => {
     const [first, ...more] = f.description.split("\n\n");
-    const body = f.kind === "image" ? `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(figureUrl(f.path))}" alt="${esc(f.title)}"></a>`
+    const body = f.kind === "image" ? `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener"><img src="${esc(figureUrl(f.path))}" alt="${esc(f.title)}"></a>`
       : f.kind === "table" ? markdownTable(f.markdown)
       : `<p><a class="btn-link big" href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener">open the interactive figure ↗</a> <span class="muted small">a page of its own (Plotly): hover for the numbers, click legend entries to hide lines</span></p>`;
-    return `<section class="figure" id="${esc(f.name)}"><h3>${esc(first.split(/\s+/).join(" "))}</h3>${body}
+    const permalink = `<a class="permalink" href="#/figures/${encodeURIComponent(e.id)}/${encodeURIComponent(f.anchor)}" title="link to this figure">#</a>`;
+    if (f.caption) { // a figure with a caption of its own: section heading (once per section), figure, caption
+      const heading = f.section_title && !(previous && previous.section_title === f.section_title) ? `<h3>${esc(f.section_title)}</h3>` : "";
+      return `<section class="figure captioned${heading ? "" : " same-section"}" id="${esc(domId(e, f.anchor))}">${heading}${body}
+        <p class="figure-caption">${esc(f.caption).replace(/^(Figure S\d+(?: \(interactive\))?\.)/, "<b>$1</b>")} ${permalink}</p>
+        <details><summary>how it is computed</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
+    }
+    return `<section class="figure" id="${esc(domId(e, f.anchor))}"><h3>${esc(first.split(/\s+/).join(" "))} ${permalink}</h3>${body}
       ${more.length ? `<details><summary>full description</summary><pre class="verbatim">${esc(more.join("\n\n"))}</pre></details>` : ""}</section>`;
   };
-  app().innerHTML = `<div class="welcome figures">${experiments.map((e) => { const kinds = (k) => e.figures.figures.filter((f) => f.kind === k);
-    return `<h1>Figures: ${esc(e.title)}</h1>
-      <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this experiment (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
-        ${kinds("interactive").length ? `Interactive versions: ${kinds("interactive").map((f) => `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener">${esc(words(f.name.replace(/^interactive_/, "")))}</a>`).join(" · ")}.` : ""}</p>
+  const groupHtml = (e, group, heading, note) => { const figures = e.figures.figures.filter((f) => (f.group || "post") === group);
+    return figures.length ? `<h2 class="section" id="${esc(domId(e, group))}">${heading} <span class="muted">${figures.length}</span></h2><p class="caption">${note}</p>${group === "supplementary" ? (e.figures.supplementary_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
+      ${figures.map((f, i) => figureHtml(e, f, figures[i - 1])).join("")}` : ""; };
+  app().innerHTML = `<div class="welcome figures">${experiments.map((e) => `<h1>Figures: ${esc(e.title)}</h1>
+      <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this illustration (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
+        On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures of the post</a> · <a href="#/figures/${encodeURIComponent(e.id)}/supplementary">supplementary figures</a>.</p>
       ${e.figures.figures.length ? "" : `<p class="muted">no figures exported</p>`}
-      ${[...kinds("image"), ...kinds("table"), ...kinds("interactive")].map(figureHtml).join("")}`; }).join("")}</div>`;
+      ${groupHtml(e, "post", "Figures of the post", "The figures of the post and of its appendix, and the cards of its dropdowns.")}
+      ${groupHtml(e, "supplementary", "Supplementary figures", "Figures that are not in the post: further views of the headline run, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
+  if (anchor && experimentId) { // scroll to a figure or a group; again as the images above it load, until the reader scrolls
+    const target = document.getElementById(domId(experiments[0], anchor));
+    if (!target) throw new Error(`no figure "${anchor}" of experiment "${experimentId}" in index.json`);
+    let follow = true;
+    const stop = () => { follow = false; };
+    ["wheel", "touchstart", "keydown", "mousedown"].forEach((type) => window.addEventListener(type, stop, { once: true, passive: true }));
+    const scroll = () => { if (follow && !stale()) target.scrollIntoView(); };
+    scroll();
+    app().querySelectorAll("img").forEach((img) => { if (!img.complete) img.addEventListener("load", scroll, { once: true }); });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

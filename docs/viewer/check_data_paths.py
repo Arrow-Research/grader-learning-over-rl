@@ -95,6 +95,9 @@ def main() -> None:
                     problems.append(f"inconsistent: {file['path']} has {rows} rows, index.json says {file['n_rows']}")
         for figure in experiment["figures"]["figures"]:
             exists(args.figures_dir, figure["path"])
+        anchors = [figure["anchor"] for figure in experiment["figures"]["figures"]]
+        if len(set(anchors)) != len(anchors) or {"post", "supplementary"} & set(anchors):
+            problems.append(f"figure anchors of experiment {experiment['id']} are not unique: {sorted(anchors)}")
 
     for universe in corpora_index["universes"].values():
         for relative in (universe["yaml"], universe["json"], *universe["further_files"]):

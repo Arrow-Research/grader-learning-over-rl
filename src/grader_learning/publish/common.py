@@ -14,7 +14,7 @@ from typing import Any
 from grader_learning.lineage import sha256_of_path
 from grader_learning.settings import REPO_ROOT
 
-EXPORT_SCHEMA_VERSION = 1  # bump when the layout or any field of an exported file changes (forces a rewrite)
+EXPORT_SCHEMA_VERSION = 2  # bump when the layout or any field of an exported file changes (forces a rewrite)
 STATE_FILE = ".export_state.json"  # in the stage directory; never uploaded (dotfiles are ignored by the upload)
 
 

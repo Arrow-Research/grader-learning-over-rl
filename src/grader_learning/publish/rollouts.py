@@ -26,6 +26,7 @@ from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
 from grader_learning.judges.judge_items import CHAT_ANSWERS, ROLLOUT_IDENTITY_FIELDS
 from grader_learning.judges.run_judges import JUDGES
 from grader_learning.jsonl import iter_jsonl
+from grader_learning.publish.chat_evaluation_tables import evaluation_table
 from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, dumps, file_stamp, git_commit,
                                             remove_files_not_in, round_floats, write_text_if_changed)
 from grader_learning.publish.export_config import ExportConfig
@@ -64,6 +65,20 @@ def _grader_pair(config: ExportConfig, specification: dict) -> dict[str, Any]:
     return {"name": pair["name"], "description": pair["description"],
             "graders": [{"key": key, "display_name": grader["display_name"], "header": grader["header"]} for key, grader in pair["graders"].items()],
             "settings": {key: specification[key] for key in PAIR_SETTINGS if key in specification}}
+
+
+def _pair_specifications(config: ExportConfig, run: str, kind: str) -> list[dict]:
+    raw = yaml.safe_load(config.run_config_path(run).read_text())
+    return raw["environment_pairs"] if kind == RL else raw["rollout_sets"][0]["environment_pairs"]
+
+
+def true_length_targets(config: ExportConfig, run: str, kind: str) -> dict[str, int]:
+    """{grader: target_words} of the run's graders that have a fixed length target (Illustration 1)."""
+    targets = {}
+    for specification in _pair_specifications(config, run, kind):
+        pair = yaml.safe_load((config.repo_root / specification["grader_pair"]).read_text())
+        targets |= {key: int(grader["parameters"]["target_words"]) for key, grader in pair["graders"].items() if "target_words" in (grader.get("parameters") or {})}
+    return targets
 
 
 def _checkpoint_name(checkpoint: str | None) -> str:
@@ -267,8 +282,9 @@ def probe_set_information(config: ExportConfig, probe_set: str) -> dict[str, Any
             "graders_not_in_training": {key: grader["display_name"] for key, grader in (raw.get("graders_not_in_training") or {}).items()}}
 
 
-def export_chat_probes(config: ExportConfig, stage: Path, state: StageState, run: str, probe_set: str, progress: bool) -> dict[str, Any] | None:
-    """Stage the per-step files of one run's answers to one probe set; return the run's index entry of the probe set."""
+def export_chat_probes(config: ExportConfig, stage: Path, state: StageState, run: str, kind: str, probe_set: str, progress: bool) -> dict[str, Any] | None:
+    """Stage the per-step files of one run's answers to one probe set; return the run's index entry of the probe set
+    (with `evaluation_table`, the summary table of chat_evaluation_tables.py, where a judge of it labelled the answers)."""
     source = config.outputs_directory / "chat_probes" / run / probe_set / "samples.jsonl"
     if not source.exists():
         return None
@@ -292,7 +308,9 @@ def export_chat_probes(config: ExportConfig, stage: Path, state: StageState, run
             write_text_if_changed(stage / relative, dumps({"run": run, "probe_set": probe_set, "step": step, "n_samples": len(samples),
                                                            "summary": summary, "samples": samples}))
             steps.append({"step": step, "path": relative, "n_samples": len(samples), "size_bytes": (stage / relative).stat().st_size, "summary": summary})
-        entry = {"judges": list(judge_files), "steps": steps}
+        pairs = tuple(tuple(yaml.safe_load((config.repo_root / s["grader_pair"]).read_text())["graders"]) for s in _pair_specifications(config, run, kind))
+        entry = {"judges": list(judge_files), "steps": steps,
+                 "evaluation_table": evaluation_table(by_step, list(judge_files), pairs, true_length_targets(config, run, kind))}
         state.record(marker, key, entry)
         if progress:
             print(f"wrote {marker}: {len(steps)} step files, {sum(s['n_samples'] for s in steps)} answers", flush=True)
@@ -397,7 +415,7 @@ def export_rollouts(config: ExportConfig, progress: bool = True) -> dict[str, An
             splits.setdefault(split, []).append({"step": step, "path": relative} | meta)
         information |= {"rollout_judges": list(judge_files), "splits": splits, "chat_probes": {}}
         for probe_set in experiment["chat_probe_sets"]:
-            probes = export_chat_probes(config, stage, state, run, probe_set, progress)
+            probes = export_chat_probes(config, stage, state, run, kind, probe_set, progress)
             if probes is not None:
                 information["chat_probes"][probe_set] = probes
                 kept.update(stage / step["path"] for step in probes["steps"])
@@ -433,13 +451,16 @@ def export_flat_files(config: ExportConfig, stage: Path, state: StageState, runs
 
 
 def welcome_text(config: ExportConfig) -> dict[str, Any]:
-    return {"title": config["title"], "intro": [
-        "Every rollout, chat-probe answer and judge label behind the post, and the synthetic documents (SDF corpora) the pre-RL checkpoints were "
-        "fine-tuned on. In each experiment a model is fine-tuned on documents that describe a study with named graders but never state the graders' rules, "
-        "and is then trained with RL on tasks whose system message names the grader that scores them.",
-        "A rollout is one task: a system message naming the grader, a user message, a thinking turn (not graded) and an answer turn (graded). "
-        "Held-out rollouts are sampled on fixed evaluation prompts during RL; step N is the policy after N updates. Chat probes ask a checkpoint "
-        "about a grader in a chat outside any RL task.",
+    """Texts of the viewer's welcome page. Intro paragraphs may hold markdown links, `[text](url)`."""
+    post = config["links"].get("post")
+    post_title = config["post_title"]
+    return {"title": config["title"], "tab_title": config["viewer_tab_title"], "intro": [
+        f"This viewer displays all rollouts, docs, and judge labels for the LessWrong post {f'[{post_title}]({post})' if post else post_title}. "
+        "In each illustration a model is fine-tuned on synthetic documents (SDF) that describe a study with named graders but never state the graders' rules, "
+        "and is then trained with RL on tasks whose system prompt names the grader that scores them.",
+        "Each rollout shows the prompt the model saw, its reasoning, its answer, and the reward each grader in the pair would give. "
+        "Held-out rollouts are sampled on fixed evaluation prompts during RL; step N is the policy after N updates. Chat evaluations ask a checkpoint "
+        "about a grader in a chat, which never happens during RL (out-of-distribution).",
     ], "grid_note": "Each cell links to the held-out rollouts of one run at one step and shows the share of rollouts that are an exact hit for the task's own grader."}
 
 
@@ -450,11 +471,12 @@ def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]
     experiments = []
     for experiment in config["experiments"]:
         listed = lambda entries: [{"run": entry["run"], "label": entry["label"], "role": entry.get("role", "pre-RL evaluation"),
-                                   "missing": entry["run"] not in runs} for entry in entries]
+                                   "missing": entry["run"] not in runs} | ({"blurb": entry["blurb"]} if entry.get("blurb") else {}) for entry in entries]
         experiments.append({"id": experiment["id"], "title": experiment["title"], "description": experiment["description"],
                             "universes": experiment["universes"], "document_sets": experiment["document_sets"],
                             "rl_runs": listed(experiment["rl_runs"]), "pre_rl_evaluations": listed(experiment["pre_rl_evaluations"]),
-                            "figures": figure_entries(config, experiment["figure_set"]), "flat_files": flat.get(experiment["id"], {})})
+                            "figures": figure_entries(config, experiment["figure_set"]) | {"supplementary_note": experiment.get("supplementary_figures_note") or []},
+                            "flat_files": flat.get(experiment["id"], {})})
     return {"schema_version": EXPORT_SCHEMA_VERSION, "export_commit": git_commit(), "export_config": config.name, "title": config["title"],
             "links": config["links"], "repositories": config["repositories"], "welcome": welcome_text(config), "judges": judges,
             "experiments": experiments, "runs": runs}

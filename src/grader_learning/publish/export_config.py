@@ -2,7 +2,9 @@
 staging directory `outputs/hf_export/<stem>/` (one subdirectory per dataset repository, named after the repository).
 
 File keys (all required):
-  description, title
+  description, title         title: heading of the viewer's welcome page and of the figure index page
+  post_title                 title of the post the data belongs to (welcome page, dataset cards)
+  viewer_tab_title           browser tab title of the viewer's welcome page
   is_test_export             true for an export of test runs: `--upload` is refused unless `--upload-test-export` is given
   skip_missing_sources       true: runs, corpora and figure sets without outputs are left out (an export of runs that are
                              still being produced); false: a missing source is an error
@@ -15,9 +17,12 @@ File keys (all required):
     id, title, description
     figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
     universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
+    supplementary_figures_note   optional: paragraphs shown above the supplementary figures of the experiment (terms of
+                             their captions)
     chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
     rl_runs                  [{run, role, label, training_rollouts}]: held-out rollouts are exported for every run,
-                             training rollouts only where training_rollouts is true
+                             training rollouts only where training_rollouts is true; optional `blurb`: a sentence shown
+                             under the run grid of the welcome page (how the run differs from the headline run)
     pre_rl_evaluations       [{run, label}]
   universes                  [{id, title, file, further_files}]
   corpora                    [{id, title, universe, filter_fields}] (outputs/sdf_corpora/<id>/)
@@ -35,7 +40,7 @@ import yaml
 
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 
-TOP_LEVEL_KEYS = {"description", "title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
+TOP_LEVEL_KEYS = {"description", "title", "post_title", "viewer_tab_title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
                   "experiments", "universes", "corpora", "ntp_runs", "pipeline_inputs", "forbidden_scan_exemptions"}
 EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations"}
 RL_RUN_KEYS = {"run", "role", "label", "training_rollouts"}
@@ -84,11 +89,11 @@ def load_export_config(path: str | Path, stage_directory: Path | None = None, ou
     if set(raw["repositories"]) != set(REPOSITORY_KEYS):
         raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
     for experiment in raw["experiments"]:
-        if set(experiment) != EXPERIMENT_KEYS:
+        if set(experiment) - {"supplementary_figures_note"} != EXPERIMENT_KEYS:
             raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
         for run in experiment["rl_runs"]:
-            if set(run) != RL_RUN_KEYS:
-                raise SystemExit(f"{path}: RL run keys must be exactly {sorted(RL_RUN_KEYS)}, got {sorted(run)}")
+            if set(run) - {"blurb"} != RL_RUN_KEYS:
+                raise SystemExit(f"{path}: RL run keys must be exactly {sorted(RL_RUN_KEYS)}, got {sorted(run)} (optional: blurb)")
     run_names = [run["run"] for experiment in raw["experiments"] for run in experiment["rl_runs"] + experiment["pre_rl_evaluations"]]
     if len(set(run_names)) != len(run_names):
         raise SystemExit(f"{path}: a run is listed twice")

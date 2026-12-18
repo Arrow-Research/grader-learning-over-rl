@@ -40,7 +40,7 @@ def canary_text() -> str:
 
 def links_line(config: ExportConfig) -> str:
     links = config["links"]
-    post = f" Write-up: [the post]({links['post']})." if links.get("post") else ""
+    post = f" Write-up: the LessWrong post [{config['post_title']}]({links['post']})." if links.get("post") else ""
     return (f"Code and pipeline: [{links['code_repository'].removeprefix('https://github.com/')}]({links['code_repository']}). Browse every rollout, "
             f"chat-probe answer, corpus document and universe in the [viewer]({links['viewer']}), a static page that reads these datasets.{post}")
 

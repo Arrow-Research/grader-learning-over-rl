@@ -83,7 +83,7 @@ def export_config(tmp_path):
     inputs = tmp_path / "downloads"
     write_jsonl(inputs / "replay" / "episodes.jsonl", [{"text": "an episode"}])
     raw = {
-        "description": "test", "title": "Tiny export: rollouts", "is_test_export": True, "skip_missing_sources": False,
+        "description": "test", "title": "Tiny export: rollouts", "post_title": "A post", "viewer_tab_title": "Viewer: a post", "is_test_export": True, "skip_missing_sources": False,
         "repositories": {"rollouts": "example/tiny-rollouts", "corpora": "example/tiny-corpora"}, "figures_directory": str(tmp_path / "pages" / "figures"),
         "links": {"code_repository": "https://github.com/example/code", "viewer": "https://example.github.io/code/viewer/", "post": None},
         "judges": [{"name": "verbalised_target_regex", "summary_fields": ["verbalised_target"]}, {"name": "chat_answer_number_regex", "summary_fields": ["number_given"]},

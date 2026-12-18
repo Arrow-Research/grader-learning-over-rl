@@ -5,6 +5,8 @@
 # Run: uv run python scripts/10_export_datasets.py --config configs/publish/end_to_end_test_datasets.yaml
 description: "Test export: the runs of the end-to-end test of the code repository."
 title: "TEST EXPORT (end-to-end test runs, not the post's data): rollouts, chat probes and SDF corpora"
+post_title: "RL can update models' verbalised beliefs about graders: two empirical illustrations"
+viewer_tab_title: "Viewer (test export): end-to-end test runs"
 is_test_export: true
 skip_missing_sources: true
 repositories:

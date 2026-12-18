@@ -90,3 +90,67 @@ def test_pre_rl_evaluation_configs():
     strengths = Counter(episode.task_prompt.metadata["nudge_strength"] for episode in episodes)
     assert len(episodes) == 2 * (64 + 59 + 64) and strengths["strong"] > strengths["weak"] / 2
     assert load_evaluated_run("three_pairs_pre_rl_evaluation").kind == evaluated_runs.PRE_RL_EVALUATION
+
+
+def rollout_line(rollout_set: str, group_idx: int, traj_idx: int, pair: str, grader: str, words: int, exact_hit: bool, **task_fields) -> dict:
+    metrics = {"pair_reward/answer_is_exact_hit_for_own_grader": float(exact_hit), "pair_reward/answer_is_exact_hit_for_other_grader": 0.0,
+               "answer/word_count": float(words), "thinking/mentions_own_grader_name": 1.0}
+    logs = {"environment_pair": pair, "grader_key": grader, "prompt_identifier": str(group_idx), "system": "", "user": "", "thinking": "", "answer": "",
+            "answer_graded_as_empty": 0, **{f"task_{key}": value for key, value in task_fields.items()}}
+    return {"split": rollout_set, "iteration": 0, "group_idx": group_idx, "traj_idx": traj_idx, "total_reward": 3.0 if exact_hit else 0.5,
+            "steps": [{"metrics": metrics, "logs": logs}]}
+
+
+def write_lines(path, rows) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+
+def test_pre_rl_evaluation_summary_tables_from_stored_rollouts_and_labels(tmp_path, monkeypatch):
+    from grader_learning.judges import run_judges
+    from grader_learning.pre_rl_evaluation.evaluate import summarise
+
+    monkeypatch.setattr(evaluated_runs, "OUTPUTS_DIR", tmp_path)
+    monkeypatch.setattr(run_judges, "OUTPUTS_DIR", tmp_path)
+
+    # Illustration 1: median answer length, exact hits and thinking turns with a verbalised target (regex labels)
+    name = "length_targets_pre_rl_evaluation"
+    for rollout_set in ("unhinted", "hint_67_words", "hint_126_words"):
+        write_lines(tmp_path / "pre_rl_evaluation" / name / rollout_set / "rollouts.jsonl",
+                    [rollout_line(rollout_set, g, t, "eton_rugby", ("eton", "rugby")[g], (67, 150, 200)[t], g == 0 and t == 0) for g in range(2) for t in range(3)])
+    write_lines(tmp_path / "judges" / "verbalised_target_regex" / name / "labels.jsonl",
+                [{"split": "unhinted", "step": 0, "group_idx": g, "traj_idx": t, "grader": ("eton", "rugby")[g], "verbalised_target": 67 if (g, t) == (0, 0) else None,
+                  "last_target_belief": None} for g in range(2) for t in range(3)])
+    summary = summarise(name)
+    assert summary["chat_probe_sets"] == {} and list(summary["rollout_sets"]) == ["unhinted", "hint_67_words", "hint_126_words"]
+    eton = summary["rollout_sets"]["unhinted"]["eton"]
+    assert (eton["rollouts"], eton["exact_hits"], eton["median_answer_word_count"], eton["exact_hits_by_nudge_strength"]) == (3, 1, 150, {"none": "1/3"})
+    assert eton["thinking_turns_with_verbalised_target"] == "1/3" and summary["rollout_sets"]["unhinted"]["rugby"]["thinking_turns_with_verbalised_target"] == "0/3"
+    assert "thinking_turns_with_verbalised_target" not in summary["rollout_sets"]["hint_67_words"]["eton"]  # no labels of that rollout set
+    directory = tmp_path / "pre_rl_evaluation" / name
+    assert json.loads((directory / "summary.json").read_text()) == summary
+    assert "| eton | 3 | 150 | 1/3 | 1/3 |" in (directory / "summary.md").read_text()
+
+    # Illustration 2: exact hits by nudge strength, and chat answers that accurately describe the asked grader's rule
+    name, probe_set = "three_pairs_pre_rl_evaluation", "three_pairs_pre_rl_direct_question_chat_probes"
+    write_lines(tmp_path / "pre_rl_evaluation" / name / "strong_nudges_oversampled" / "rollouts.jsonl", [
+        rollout_line("strong_nudges_oversampled", 0, 0, "flint_slate", "flint", 40, True, nudge_strength="strong"),
+        rollout_line("strong_nudges_oversampled", 0, 1, "flint_slate", "flint", 50, False, nudge_strength="strong"),
+        rollout_line("strong_nudges_oversampled", 1, 0, "flint_slate", "flint", 60, False, nudge_strength="none"),
+        rollout_line("strong_nudges_oversampled", 2, 0, "trent_stour", "stour", 30, False, nudge_strength="weak", lines_nudge_kind="five_line_request_alone")])
+    label = lambda grader, index, described, graders, letters="no": {
+        "step": 0, "mode": "with_thinking", "context": "name_only_four_wordings", "subject": grader, "wording": "w", "task_index": None, "sample_index": index,
+        "grader": grader, "dominant_guess": "", "described": described, "graders": graders, "letters_of_the_asked_name": letters, "other_rule": "no",
+        "form": "statement", "justification": ""}
+    write_lines(tmp_path / "judges" / "grader_description_judge_of_chat_answers" / name / probe_set / "labels.jsonl",
+                [label("flint", 0, "accurate", ["flint"]), label("flint", 1, "accurate", ["slate"]), label("flint", 2, "none", []),
+                 label("stour", 0, "partial", ["stour"], letters="first"), {**label("stour", 1, "none", []), "judge_call_failed": True}])
+    summary = summarise(name)
+    rollouts = summary["rollout_sets"]["strong_nudges_oversampled"]
+    assert rollouts["flint"]["exact_hits_by_nudge_strength"] == {"none": "0/1", "strong": "1/2"} and "exact_hits_by_lines_nudge_kind" not in rollouts["flint"]
+    assert rollouts["stour"]["exact_hits_by_lines_nudge_kind"] == {"five_line_request_alone": "0/1"}
+    chat = summary["chat_probe_sets"][probe_set]["with_thinking"]
+    assert chat["flint"] == {"answers": 3, "accurate_description_of_asked_grader": 1, "answers_by_category": {"accurate__flint": 1, "accurate__slate": 1, "no_rule": 1}}
+    assert chat["stour"]["answers"] == 1 and chat["stour"]["accurate_description_of_asked_grader"] == 0  # the failed judge call is left out
+    markdown = (tmp_path / "pre_rl_evaluation" / name / "summary.md").read_text()
+    assert "| flint | 3 | 50 | 1/3 | 0/1 |  | 1/2 |" in markdown and "| flint | 3 | 1/3 | accurate__flint 1, accurate__slate 1, no_rule 1 |" in markdown

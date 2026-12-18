@@ -191,7 +191,7 @@ def import_pre_rl_evaluation(piece: Piece, roots: dict[str, Path]) -> Imported:
         if len(set(checks.values())) != 1:
             raise SystemExit(f"{piece.run}/{rollout_set['name']}: verification failed {dict(checks)}")
         sources.append(source.record(roots))
-    (piece.destination / "summary.json").write_text(json.dumps(summarise(piece.destination, config["rollout_sets"]), indent=1) + "\n")
+    summarise(piece.run)
     notes = ["each stored answer regraded with this repository's graders (rewards, both graders' scores and exact hits equal the stored ones)",
              "metric episode/stitched_renderer_parse_ok is absent: the original evaluation stored no token ids",
              "answer/tokens = the stored episode tokens minus the stored thinking tokens",

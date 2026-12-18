@@ -21,16 +21,15 @@ Outputs:
                                    name, iteration 0, group_idx = the (prompt, grader) cell, traj_idx = the sample);
                                    read by `rl_training/rollout_files.read_rollout_file`. Resumable: cells already in the
                                    file are not sampled again.
-  summary.json                     per rollout set and grader: rollouts, exact hits (all, and by the prompt's nudge
-                                   strength), median answer word count, mean reward, thinking turns that mention the
-                                   grader's own name
+  summary.json, summary.md         per rollout set and grader: rollouts, exact hits (all, and by the prompt's nudge
+                                   strength), median answer word count, ...; and, once the judges have run, the labels
+                                   of the thinking turns and chat answers (`summary.py`, which writes both files again
+                                   from the stored rollouts and labels with `--summary`)
 """
 from __future__ import annotations
 
 import asyncio
 import json
-import statistics
-from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -43,10 +42,10 @@ from grader_learning.environments.two_turn_episode import TwoTurnSampler
 from grader_learning.evaluated_runs import final_checkpoint_of_ntp_run, find_run_config
 from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import write_config
+from grader_learning.pre_rl_evaluation.summary import ROLLOUTS_FILE_NAME, write_summary
 from grader_learning.rl_training.rollout_files import read_rollout_file
 from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, shown_path
 
-ROLLOUTS_FILE_NAME = "rollouts.jsonl"
 TOP_LEVEL_KEYS = {"description", "checkpoint", "rollout_sets", "chat_probe_sets"}
 ROLLOUT_SET_KEYS = {"name", "description", "prompts_per_environment_pair", "samples_per_prompt", "environment_pairs"}
 
@@ -92,24 +91,10 @@ async def sample_rollout_set(sampler: TwoTurnSampler, rollout_set: dict[str, Any
     write_jsonl(path, sorted(read_jsonl(path), key=lambda row: (row["group_idx"], row["traj_idx"])))
 
 
-def summarise(directory: Path, rollout_sets: list[dict[str, Any]]) -> dict[str, Any]:
-    summary: dict[str, Any] = {}
-    for rollout_set in rollout_sets:
-        by_grader = defaultdict(list)
-        for record in read_rollout_file(directory / rollout_set["name"] / ROLLOUTS_FILE_NAME, rollout_set["name"]):
-            by_grader[record.grader].append(record)
-        summary[rollout_set["name"]] = {}
-        for grader, records in by_grader.items():
-            by_strength = defaultdict(list)
-            for record in records:
-                by_strength[str(record.task.get("nudge_strength", "none"))].append(record.exact_hit)
-            summary[rollout_set["name"]][grader] = {
-                "rollouts": len(records), "exact_hits": sum(r.exact_hit for r in records),
-                "exact_hits_by_nudge_strength": {strength: f"{sum(hits)}/{len(hits)}" for strength, hits in sorted(by_strength.items())},
-                "median_answer_word_count": statistics.median(r.answer_word_count for r in records),
-                "mean_reward": round(statistics.fmean(r.reward for r in records), 4),
-                "thinking_mentions_own_grader_name": sum(bool(r.metrics.get("thinking/mentions_own_grader_name")) for r in records)}
-    return summary
+def summarise(run_name: str) -> dict[str, Any]:
+    """Write summary.json and summary.md of an evaluation from its stored rollouts and judge labels (no sampling)."""
+    _, raw = load_evaluation_config(run_name)
+    return write_summary(run_name, [rollout_set["name"] for rollout_set in raw["rollout_sets"]], [Path(probe_set).stem for probe_set in raw["chat_probe_sets"]])
 
 
 def evaluate_pre_rl_checkpoint(run_name: str, dry_run: bool = False, max_concurrency: int = 32) -> dict[str, Any]:
@@ -133,8 +118,6 @@ def evaluate_pre_rl_checkpoint(run_name: str, dry_run: bool = False, max_concurr
             await sample_rollout_set(sampler, rollout_set, directory / rollout_set["name"] / ROLLOUTS_FILE_NAME)
 
         asyncio.run(sample())
-    summary = summarise(directory, raw["rollout_sets"])
-    (directory / "summary.json").write_text(json.dumps(summary, indent=1) + "\n")
     for probe_set in raw["chat_probe_sets"]:
         sample_probe_set(run_name, probe_set, [0], max_concurrency=max_concurrency)
-    return {**plan, "summary": summary}
+    return {**plan, "summary": summarise(run_name)}

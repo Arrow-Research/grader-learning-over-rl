@@ -65,7 +65,7 @@ experiments:
   figure_set: three_pairs_figures
   universes: [three_pairs_universe]
   document_sets: [three_pairs_ntp_token_mix, three_pairs_sdf_corpus, three_pairs_ntp_corpus_more_worked_examples_token_mix, three_pairs_sdf_corpus_more_worked_examples]
-  chat_probe_sets: [three_pairs_chat_probes]
+  chat_probe_sets: [three_pairs_chat_probes, three_pairs_pre_rl_direct_question_chat_probes]
   rl_runs:
   - run: three_pairs_rl_headline_seed_3
     role: headline run
@@ -99,7 +99,9 @@ experiments:
     role: further run
     label: "More worked examples and more nudged prompts (seed 3)"
     training_rollouts: false
-  pre_rl_evaluations: []
+  pre_rl_evaluations:
+  - run: three_pairs_pre_rl_evaluation
+    label: "Pre-RL checkpoint (strong nudges oversampled; the direct question in chat)"
 
 # The SDF corpora dataset.
 universes:

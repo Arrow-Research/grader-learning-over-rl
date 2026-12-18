@@ -36,7 +36,7 @@ from grader_learning.lineage import write_config
 from grader_learning.rl_training import pipelined_loop
 from grader_learning.rl_training.environment import MixtureDatasetBuilder
 from grader_learning.rl_training.run_config import RLRunConfig, load_run_config, smoke_version
-from grader_learning.settings import BASE_MODEL, LORA_RANK, REPO_ROOT, load_api_keys, wandb_entity, wandb_project
+from grader_learning.settings import BASE_MODEL, LORA_RANK, REPO_ROOT, load_api_keys, repository_path, wandb_entity, wandb_project
 
 SAMPLING_TEMPERATURE = 1.0
 SUPERSEDED_METRICS_FILE_NAME = "metrics_rows_superseded_on_resume.jsonl"
@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> None:
     settings = {**config.settings(), "smoke": arguments.smoke, "base_model": BASE_MODEL, "lora_rank": LORA_RANK,
                 "sampling_temperature": SAMPLING_TEMPERATURE, "kl_penalty_coefficient": 0.0}
     if arguments.dry_run:
-        checkpoints_file = None if config.initial_checkpoint is None else REPO_ROOT / config.initial_checkpoint / "checkpoints.json"
+        checkpoints_file = None if config.initial_checkpoint is None else repository_path(config.initial_checkpoint) / "checkpoints.json"
         print(json.dumps({
             "run_name": config.run_name, "output_directory": str(run_dir), "settings": settings, "input_files": sorted(input_files),
             "initial_checkpoint_file": None if checkpoints_file is None else f"{checkpoints_file} ({'exists' if checkpoints_file.exists() else 'MISSING'})",

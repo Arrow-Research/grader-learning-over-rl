@@ -44,7 +44,7 @@ from grader_learning.evaluated_runs import final_checkpoint_of_ntp_run, find_run
 from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.rl_training.rollout_files import read_rollout_file
-from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, REPO_ROOT
+from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, shown_path
 
 ROLLOUTS_FILE_NAME = "rollouts.jsonl"
 TOP_LEVEL_KEYS = {"description", "checkpoint", "rollout_sets", "chat_probe_sets"}
@@ -116,7 +116,7 @@ def evaluate_pre_rl_checkpoint(run_name: str, dry_run: bool = False, max_concurr
     path, raw = load_evaluation_config(run_name)
     directory = OUTPUTS_DIR / "pre_rl_evaluation" / run_name
     plan = {"evaluation": run_name, "checkpoint": raw["checkpoint"] or "off-the-shelf base model",
-            "output_directory": str(directory.relative_to(REPO_ROOT)),
+            "output_directory": shown_path(directory),
             "rollout_sets": {s["name"]: f"{len(episodes_of_rollout_set(s))} (prompt, grader) cells x {s['samples_per_prompt']} samples" for s in raw["rollout_sets"]},
             "chat_probe_sets": raw["chat_probe_sets"]}
     if dry_run:

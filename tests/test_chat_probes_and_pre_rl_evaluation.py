@@ -7,7 +7,7 @@ from collections import Counter
 
 import pytest
 
-from grader_learning import evaluated_runs
+from grader_learning import evaluated_runs, settings
 from grader_learning.chat_probes.chat_sampler import answer_turn_prompt_tokens, cut_answer
 from grader_learning.evaluated_runs import load_evaluated_run
 from grader_learning.chat_probes.probe_sets import chat_prompts, load_probe_set, unnudged_held_out_tasks
@@ -67,8 +67,8 @@ def test_forced_answer_start_follows_the_models_separator_and_cut():
 
 
 def test_checkpoints_by_step_from_ntp_and_cookbook_records(tmp_path, monkeypatch):
-    monkeypatch.setattr(evaluated_runs, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(evaluated_runs, "OUTPUTS_DIR", tmp_path / "outputs")
+    monkeypatch.setattr(settings, "OUTPUTS_DIR", tmp_path / "outputs")
     (tmp_path / "outputs/ntp/n").mkdir(parents=True)
     (tmp_path / "outputs/ntp/n/checkpoints.json").write_text(json.dumps({"checkpoints": [{"name": "final", "sampler_path": "tinker://n/final"}], "final": "final"}))
     (tmp_path / "outputs/rl/r").mkdir(parents=True)

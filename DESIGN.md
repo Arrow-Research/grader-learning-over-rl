@@ -34,6 +34,8 @@ probe set ───────────────────────�
 
 ## Data layout under `outputs/`
 
+The outputs directory is `outputs/` in the repository root unless the environment variable `GRADER_LEARNING_OUTPUTS_DIR` names another (`settings.OUTPUTS_DIR`; a config path starting with `outputs/` resolves under it).
+
 - `sdf_corpora/<run>/`: `config.json`, `specs.jsonl`, `documents/<id>.json` and `filter_verdicts/<id>.json` (one per document), `docs.jsonl` (every written document), `corpus.jsonl` (the documents kept), `summary.json`.
 - `ntp/<run>/`: `token_mix.jsonl`, `token_mix_summary.json`, `token_mix_config.json` (stage 3); `config.json`, `data_summary.json`, `metrics.jsonl`, `checkpoints.json` (the final checkpoint's Tinker state and sampler paths), `resume_states.json` (stage 4).
 - `rl/<run>/`: `lineage.json`, `metrics.jsonl`, `checkpoints.jsonl`, and per step `iteration_<NNNNNN>/train_rollout_summaries.jsonl` and `iteration_<NNNNNN>/eval_test_rollout_summaries.jsonl` (the held-out evaluation). One line per rollout in the tinker-cookbook schema; the last step's `logs` hold `system`, `user`, `thinking`, `answer`, `grader_key`, `environment_pair`, `prompt_identifier` and the task fields (`task_<name>`), and its `metrics` hold the reward under each grader and the exact-hit flags (`environments/episode_grading.py` lists them).
@@ -43,7 +45,7 @@ probe set ───────────────────────�
 - `figures/<figure set>/`: `<figure>.png` (or `.html`, `.md`) and `<figure>.json` with the description, the inputs and every plotted number; `cache/` holds parquet tables of the rollouts.
 - `hf_export/<export config>/<repository>/`: the staged datasets (`publish/README.md`).
 
-The post's original runs were produced by earlier research code. `tools/import_original_post_runs.py` (not part of the pipeline) wrote their stored rollouts, chat answers, labels, corpora and token mixes into this layout under the run names of the post's config files, each directory with an `import_record.json`, so the figure code and the export read the post's data and fresh data the same way.
+The post's original runs were produced by earlier research code. `tools/import_original_post_runs.py` (not part of the pipeline) wrote their stored rollouts, chat answers, labels, corpora and token mixes into this layout under the run names of the post's config files, each directory with an `import_record.json`, so the figure code and the export read the post's data and fresh data the same way. `scripts/download_post_runs.py` (`publish/restore_outputs.py`) rebuilds the parts of this layout that the figures and judges read from the published rollouts dataset, the inverse of the export for every field they use.
 
 ## Conventions
 

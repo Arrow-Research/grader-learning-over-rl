@@ -28,7 +28,7 @@ from grader_learning.evaluated_runs import EvaluatedRun, load_evaluated_run
 from grader_learning.chat_probes.probe_sets import ChatPrompt, ProbeSet, chat_prompts, load_probe_set
 from grader_learning.jsonl import read_jsonl
 from grader_learning.lineage import write_config
-from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, REPO_ROOT
+from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, shown_path
 
 OFF_THE_SHELF = "off-the-shelf base model"
 SAMPLE_IDENTITY_FIELDS = ("step", "mode", "context", "subject", "wording", "task_index", "sample_index")
@@ -58,7 +58,7 @@ def plan(run: EvaluatedRun, probe_set: ProbeSet, steps: list[int]) -> dict[str, 
     directory = output_directory(run.name, probe_set.name)
     to_sample = sum(prompt.samples for step in steps if step in checkpoints for mode in probe_set.modes for prompt in prompts
                     if not cache_path(directory, step, mode, prompt).exists())
-    return {"run": run.name, "probe_set": probe_set.name, "output_directory": str(directory.relative_to(REPO_ROOT)),
+    return {"run": run.name, "probe_set": probe_set.name, "output_directory": shown_path(directory),
             "prompts_per_step_and_mode": len(prompts), "samples_per_step_and_mode": sum(p.samples for p in prompts),
             "modes": list(probe_set.modes), "steps": steps, "steps_without_a_checkpoint": missing, "samples_still_to_draw": to_sample,
             "contexts": {context.name: sum(1 for p in prompts if p.context == context.name) for context in probe_set.contexts}}

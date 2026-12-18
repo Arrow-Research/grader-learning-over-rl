@@ -23,7 +23,7 @@ import yaml
 
 from grader_learning.environments.environment_pairs import EnvironmentPair, build_environment_pair
 from grader_learning.jsonl import read_jsonl
-from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
+from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT, repository_path
 
 RL = "rl"
 PRE_RL_EVALUATION = "pre_rl_evaluation"
@@ -67,7 +67,7 @@ def final_checkpoint_of_ntp_run(ntp_run_directory: str | None) -> dict[str, str]
     model (`ntp_run_directory` None)."""
     if ntp_run_directory is None:
         return None
-    path = REPO_ROOT / ntp_run_directory / "checkpoints.json"
+    path = repository_path(ntp_run_directory) / "checkpoints.json"
     if not path.exists():
         raise SystemExit(f"{path} does not exist: train that NTP run first (scripts/04_train_ntp.py)")
     record = json.loads(path.read_text())

@@ -1,16 +1,14 @@
 """Upload of a staged dataset repository to the Hugging Face Hub (publish package). Needs HF_TOKEN with write access to
-the organisation. Dotfiles in the stage directory (the export state) are never uploaded."""
+the organisation. Dotfiles and dot-directories in the stage directory (the export state, the upload cache) are never
+uploaded."""
 from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
 
+from grader_learning.publish.common import staged_files
+
 IGNORE_PATTERNS = [".*", "**/.*", "*.tmp"]
-
-
-def staged_files(stage_directory: Path) -> list[Path]:
-    """The files an upload would send (dotfiles and temporary files left out)."""
-    return sorted(path for path in stage_directory.rglob("*") if path.is_file() and not path.name.startswith(".") and not path.name.endswith(".tmp"))
 
 
 def upload_plan(repo_id: str, stage_directory: Path, private: bool) -> dict[str, Any]:

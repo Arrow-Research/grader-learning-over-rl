@@ -185,8 +185,15 @@ def matches_in_line(expression: re.Pattern, literals: tuple[str, ...] | None, li
     return [found[span] for span in sorted(found)]
 
 
+def staged_files(root: Path) -> list[Path]:
+    """The files of a staged tree that an upload sends and the scan reads: everything except dotfiles, files in
+    dot-directories (the export state, the upload cache of huggingface_hub) and temporary files."""
+    return sorted(path for path in root.rglob("*") if path.is_file() and not path.name.endswith(".tmp")
+                  and not any(part.startswith(".") for part in path.relative_to(root).parts))
+
+
 def scan_tree(root: Path, exemptions: dict[str, list[str]] | None = None, patterns: dict[str, str] | None = None) -> dict[str, Any]:
-    """Count matches of each forbidden pattern in every file under `root` (line by line, so memory stays small).
+    """Count matches of each forbidden pattern in every staged file under `root` (line by line, so memory stays small).
 
     `exemptions` {pattern name: [glob of relative paths]} names files in which a pattern is expected (for example
     e-mail addresses in third-party web text); their matches are counted under "exempted" and do not block an upload.
@@ -201,7 +208,7 @@ def scan_tree(root: Path, exemptions: dict[str, list[str]] | None = None, patter
     files_with_hits: dict[str, dict[str, int]] = {}
     domains: dict[str, int] = {}
     files = 0
-    for path in sorted(p for p in root.rglob("*") if p.is_file() and not p.name.startswith(".") and not p.name.endswith(".tmp")):
+    for path in staged_files(root):
         relative = str(path.relative_to(root))
         files += 1
         is_exempt = {name: any(fnmatch.fnmatch(relative, glob) for glob in exemptions.get(name, [])) for name in compiled}

@@ -24,6 +24,9 @@ Resuming. The cookbook restarts from the last saved checkpoint S (weights and op
 then sampled with the policy restored at S (sampling in flight when the run stopped was not saved), so their lag is
 0 .. L - 1 instead of L; prompts are identical. A held-out evaluation already logged at step S is not repeated.
 
+Variable suffixes follow tinker-cookbook: `_P` marks a list with one entry per prompt group of a batch, `_G` one entry
+per rollout of a group.
+
 Extra per-step metrics: sampling/policy_lag_in_steps, time/sampling_batch_wall_seconds,
 time/waiting_for_sampled_batch_seconds, sampling/batch_skipped_because_every_group_failed (1 at a step whose groups all
 failed to sample: no training step is taken) and sampling/batches_skipped_because_every_group_failed_so_far.

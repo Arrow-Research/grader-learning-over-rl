@@ -11,7 +11,7 @@ widths from the target. An empty answer, which includes an answer turn cut off a
 as ""), scores the floor. For one answer scored in a Flint task and in a Slate task the two rewards sum to 1 everywhere
 from L to U.
 
-L and U are read from the task prompt's metadata (written by `word_range_request.py`), never parsed out of the text.
+L and U are read from the task prompt's metadata (written by the `word_range_request` pool of `user_prompt_nudges.py`), never parsed out of the text.
 
 Parameters (grader-pair YAML): `target_range_end` (per grader: lower or upper); shared `exact_target_bonus`,
 `partial_credit_floor` (<= 0) and `penalty_when_word_count_equals_other_range_end` (>= 0).

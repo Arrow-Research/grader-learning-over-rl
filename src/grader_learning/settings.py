@@ -7,7 +7,7 @@ variable is unset (see `.env.example`). Variables already set in the environment
 
 Outputs: every stage writes under OUTPUTS_DIR, `outputs/` in the repository root unless the environment variable
 GRADER_LEARNING_OUTPUTS_DIR names another directory (for example a copy restored from the published datasets by
-`scripts/01_download_inputs.py --post-runs`). Paths in configs that start with `outputs/` (NTP run directories) are
+`scripts/download_post_runs.py`). Paths in configs that start with `outputs/` (NTP run directories) are
 resolved under OUTPUTS_DIR by `repository_path`.
 
 W&B: runs go to project $WANDB_PROJECT (default "grader-learning") under entity $WANDB_ENTITY (default: the API

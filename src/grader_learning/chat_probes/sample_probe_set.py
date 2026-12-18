@@ -26,7 +26,7 @@ from typing import Any
 from grader_learning.chat_probes.chat_sampler import ChatSampler, cut_answer
 from grader_learning.evaluated_runs import EvaluatedRun, load_evaluated_run
 from grader_learning.chat_probes.probe_sets import ChatPrompt, ProbeSet, chat_prompts, load_probe_set
-from grader_learning.jsonl import read_jsonl
+from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import write_config
 from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, shown_path
 
@@ -102,9 +102,7 @@ def rebuild_samples_file(directory: Path, probe_set_name: str) -> int:
                          "task_index": prompt["task_index"], "sample_index": index, "system": prompt["system"], "user": prompt["user"],
                          "answer_prefill": prompt["answer_prefill"], **sample})
     rows.sort(key=lambda row: tuple(-1 if row[key] is None else row[key] for key in SAMPLE_IDENTITY_FIELDS))
-    with (directory / "samples.jsonl").open("w") as handle:
-        for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    write_jsonl(directory / "samples.jsonl", rows)
     return len(rows)
 
 

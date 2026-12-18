@@ -2,7 +2,6 @@
   "dataset": "lmarena-ai/arena-human-preference-140k",
   "revision": "6322995ab34d7c2693e3f47dd13fa5caa0789a74",
   "n_prompts": 9678,
-  "filter_set": "v4",
   "filters": {
     "multi_turn": "the battle had more than one user turn (the first turn alone may lack context)",
     "not_english": "arena language tag is not `en`",
@@ -71,15 +70,8 @@
     "kept": 9725,
     "total": 135634
   },
-  "seed": 0,
-  "n_requested": null,
-  "excluded_pools": [
-    "data/arena_length/review_iter1",
-    "data/arena_length/review_iter2",
-    "data/arena_length/review_iter3"
-  ],
   "n_excluded_ids": 60,
+  "excluded_ids": "battles drawn into review samples while the filters were developed; excluded from the pool",
   "eval_fraction": 0.1,
-  "git_commit": "f384e7f",
-  "timestamp": "2026-10-13T16:48:39+00:00"
+  "seed": 0
 }

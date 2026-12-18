@@ -5,6 +5,7 @@ Every figure is one module of this package with
   inputs(figure_set)        the rollouts, judge labels and chat answers it reads (`loading.Rollouts`, `Labels`, `ChatSamples`)
   figure_data(figure_set)   every plotted number, as plain Python values (no drawing)
   draw(data, path)          draws `data` to `path` (a PNG unless the module sets SUFFIX)
+  SECTION_TITLE, CAPTION    optional: the heading and the caption the figure has on the viewer's figures page
 A figure whose input is missing is skipped with a message naming the input. Beside each figure, `<NAME>.json` holds the
 module's description, the inputs, the plotted numbers and the git commit.
 """
@@ -90,7 +91,8 @@ def make_figure(figure_set: FigureSet, name: str) -> bool:
         print(f"{name}: skipped: {error}", flush=True)
         return False
     plt.close("all")
-    record = {"figure": path.name, "description": module.__doc__, "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
+    record = {"figure": path.name, "description": module.__doc__, "section_title": getattr(module, "SECTION_TITLE", None),
+              "caption": getattr(module, "CAPTION", None), "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
               "inputs": status["inputs"], **git_state(), "plotted": data}
     path.with_suffix(".json").write_text(json.dumps(record, indent=1, default=float) + "\n")
     print(f"{name}: wrote {relative(path)}", flush=True)

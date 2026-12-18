@@ -10,8 +10,8 @@ repositories:
   corpora: arrow-research/grader-learning-sdf-corpora
 figures_directory: docs/figures            # static figure pages, served by GitHub Pages next to the viewer
 links:
-  code_repository: https://github.com/Arrow-Research/grader-learning-from-rl
-  viewer: https://arrow-research.github.io/grader-learning-from-rl/viewer/
+  code_repository: https://github.com/Arrow-Research/grader-learning-over-rl
+  viewer: https://arrow-research.github.io/grader-learning-over-rl/viewer/
   post: null                                # filled in when the post is published
 
 # Judges whose labels are attached to the rollouts or chat answers of every run that has them

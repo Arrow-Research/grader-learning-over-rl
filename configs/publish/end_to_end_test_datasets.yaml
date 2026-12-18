@@ -12,8 +12,8 @@ repositories:
   corpora: arrow-research/grader-learning-end-to-end-test-sdf-corpora
 figures_directory: outputs/hf_export/end_to_end_test_datasets/figures
 links:
-  code_repository: https://github.com/Arrow-Research/grader-learning-from-rl
-  viewer: https://arrow-research.github.io/grader-learning-from-rl/viewer/
+  code_repository: https://github.com/Arrow-Research/grader-learning-over-rl
+  viewer: https://arrow-research.github.io/grader-learning-over-rl/viewer/
   post: null
 
 judges:

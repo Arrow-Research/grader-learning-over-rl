@@ -20,6 +20,9 @@ figures:
 - figure_a8_three_pairs_reason_given_for_adopted_rule
 - figure_a9_three_pairs_chat_accuracy_by_context_without_thinking
 - figure_a10_three_pairs_chat_answers_by_context_and_mode
+# supplementary figures (on the viewer's figures page, not in the post)
+- supplementary_s1_three_pairs_six_graders_by_four_quantities
+- supplementary_s2_three_pairs_stated_doubt
 - table_three_pairs_seed_dependence
 # interactive supplementary figures (HTML, in the subdirectory interactive/)
 - interactive_training_exact_hits_by_nudge_kind

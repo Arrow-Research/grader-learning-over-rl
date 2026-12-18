@@ -11,6 +11,7 @@ from grader_learning.figures.figure_a1_length_targets_four_runs import quartiles
 from grader_learning.figures.figure_a2_length_targets_verbalised_target_heat_map import bin_edges
 from grader_learning.figures.loading import Labels, load_figure_set, length_targets_of_run, rl_run_config
 from grader_learning.figures.style import point, wilson_interval
+from grader_learning.figures.supplementary_s2_length_targets_q_q_plots import compact_modes, most_common, quantiles, wasserstein_1
 from grader_learning.figures.table_three_pairs_seed_dependence import rate_text
 from grader_learning.settings import REPO_ROOT
 
@@ -109,3 +110,13 @@ def test_share_by_step_and_rate_text():
     labels = pd.DataFrame({"step": [0, 0, 10, 10], "flag": [True, False, True, True]})
     assert share_by_step(labels, [0, 10, 20], labels.flag) == [0.5, 1.0, 0.0]
     assert [rate_text(rate) for rate in (0.0, 0.058, 0.984, 1.0)] == ["0", ".06", ".98", "1"]
+
+
+def test_q_q_plot_quantiles_wasserstein_distance_and_most_common_number():
+    assert quantiles(range(1, 22)).tolist() == pytest.approx(list(range(2, 21)))  # 5%, 10%, ..., 95% of 1..21
+    assert wasserstein_1([0, 0], [3, 3]) == 3.0 and wasserstein_1([1, 2, 3], [1, 2, 3]) == 0.0
+    assert wasserstein_1([0, 10], [0, 0, 10, 10]) == 0.0 and wasserstein_1([0, 2], [1, 1]) == 1.0
+    assert most_common([67.0, 67.0, 70.0]) == {"number": 67.0, "count": 2, "n": 3}
+    same, other = {"number": 67.0, "count": 58, "n": 60}, {"number": 126.0, "count": 37, "n": 58}
+    assert compact_modes("chat", [{"number": 67.0, "count": 60, "n": 60}, same]) == "chat 60/60, 58/60 at 67"
+    assert compact_modes("chat", [other, same]) == "chat 37/58 at 126, 58/60 at 67"

@@ -13,5 +13,10 @@ figures:
 - figure_a3_length_targets_guess_wording
 - figure_a4_length_targets_decision_point
 - figure_a5_length_targets_chat_answers_violin
+# supplementary figures (on the viewer's figures page, not in the post)
+- supplementary_s1_length_targets_number_given_in_chat_both_contexts
+- supplementary_s2_length_targets_q_q_plots
+- supplementary_s3_length_targets_chat_answers_with_exactly_a_targets_word_count
+- supplementary_s4_length_targets_number_given_in_chat_by_context_and_question
 - figure_2_length_targets_setup_and_dynamics
 - card_length_targets_eton_rugby_prompts_and_graders

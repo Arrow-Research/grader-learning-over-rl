@@ -5,6 +5,7 @@ __pycache__/
 .ruff_cache/
 data/downloads/
 outputs
+restored_outputs/
 *.log
 wandb/
 .env

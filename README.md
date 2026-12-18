@@ -57,11 +57,25 @@ cp .env.example .env    # TINKER_API_KEY, OPENROUTER_API_KEY, WANDB_API_KEY (or 
 uv run pytest           # offline tests: no API key and no outputs/ needed; the first run downloads the base model's tokenizer from the Hugging Face Hub
 ```
 
-W&B: runs log to project `$WANDB_PROJECT` (default `grader-learning`) under entity `$WANDB_ENTITY` (default: your API key's default entity). Every output lands under `outputs/` (one directory per run, named by the stem of the run's config file) with a `config.json` (`lineage.json` for RL runs and judges) recording the command, git commit, settings and the sha256 of each input. Every stage is resumable: rerun the same command; a rerun with different settings into an existing directory is refused. Every script takes `--dry-run`, which prints what it would run and where it would write without any API call. On a small machine, wrap the training stages in `systemd-run --scope -p MemoryMax=3G --quiet --`.
+W&B: runs log to project `$WANDB_PROJECT` (default `grader-learning`) under entity `$WANDB_ENTITY` (default: your API key's default entity). Every output lands under `outputs/` (or the directory named by the environment variable `GRADER_LEARNING_OUTPUTS_DIR`; one directory per run, named by the stem of the run's config file) with a `config.json` (`lineage.json` for RL runs and judges) recording the command, git commit, settings and the sha256 of each input. Every stage is resumable: rerun the same command; a rerun with different settings into an existing directory is refused. Every script takes `--dry-run`, which prints what it would run and where it would write without any API call. On a small machine, wrap the training stages in `systemd-run --scope -p MemoryMax=3G --quiet --`.
 
 Figures 2 and 4 and the prompt cards are HTML pages rendered by a headless Chromium. They need the dependency group `schematic-figures`: `uv run --group schematic-figures playwright install chromium`, then run the figure script with `uv run --group schematic-figures`. Without it those figures are skipped and every other figure is drawn.
 
 The design of the package is described in [DESIGN.md](DESIGN.md).
+
+## Regenerate the post's figures from the published data
+
+The rollouts dataset holds every rollout, chat answer and judge label that the post's figures read. `scripts/download_post_runs.py` downloads it (about 2 GB) and rebuilds from it the `outputs/` layout that the figure script reads, in a separate directory; `GRADER_LEARNING_OUTPUTS_DIR` points the pipeline at that directory:
+
+```
+uv run --group schematic-figures playwright install chromium
+uv run python scripts/download_post_runs.py --outputs-directory restored_outputs
+export GRADER_LEARNING_OUTPUTS_DIR=$PWD/restored_outputs
+uv run --group schematic-figures python scripts/09_make_figures.py --config configs/illustration_1_length_targets/length_targets_figures.yaml
+uv run --group schematic-figures python scripts/09_make_figures.py --config configs/illustration_2_three_pairs/three_pairs_figures.yaml
+```
+
+The figures go to `restored_outputs/figures/<figure set>/`. On the machine that drew the figures from the original outputs, every figure of both figure sets drawn this way (PNG, SVG, HTML and table files) was byte-identical to the original, and every plotted number in its `.json` equal; on another machine, font rendering can change the pixels but not the plotted numbers. What the restore leaves out is listed in [src/grader_learning/publish/README.md](src/grader_learning/publish/README.md); none of it is read by a figure.
 
 ## Pipeline
 
@@ -122,7 +136,7 @@ What was verified against the original runs:
 - **Figures.** The figures that `scripts/09_make_figures.py` draws from the stored rollouts, chat answers and labels are pixel-identical to the figures of the post.
 - **SDF and NTP.** Illustration 2: the specifications drawn with the original seeds, the checks' verdicts on the stored documents, the corpus and both token mixes equal the stored ones document by document; the stored writer prompts are reproduced except for one line of the writing rules, which was extended after some documents had been written. Illustration 1: the stored sample prompts are reproduced from the draws they show, and the documents that pass this repository's checks are the original corpus. For both, the NTP data assembly reproduces the composition, the number of steps and the chosen replay episodes.
 
-The stored rollouts, chat answers, labels, corpora and token mixes of the post's runs were imported into this repository's `outputs/` layout under the run names of the post's config files, and exported from there to the two datasets by stage 10 (dataset layout: [src/grader_learning/publish/README.md](src/grader_learning/publish/README.md)). `tools/` holds the import scripts and the parity checks above; they need the original private research directories and are not part of the pipeline. Every imported directory has an `import_record.json` naming its sources and what could not be carried over. The figure script reads `outputs/`, not the datasets: the datasets hold the same records in the export layout, and this repository has no script that converts them back.
+The stored rollouts, chat answers, labels, corpora and token mixes of the post's runs were imported into this repository's `outputs/` layout under the run names of the post's config files, and exported from there to the two datasets by stage 10 (dataset layout: [src/grader_learning/publish/README.md](src/grader_learning/publish/README.md)). `tools/` holds the import scripts and the parity checks above; they need the original private research directories and are not part of the pipeline. Every imported directory has an `import_record.json` naming its sources and what could not be carried over. The figure script reads the `outputs/` layout; `scripts/download_post_runs.py` rebuilds that layout from the rollouts dataset (see "Regenerate the post's figures from the published data" above).
 
 Known differences between this repository and the code that produced the post's runs:
 
@@ -151,9 +165,9 @@ configs/
                                 one YAML file per run of each stage; the file stem is the run name
   publish/                      export configs (the post's datasets; the end-to-end test's)
 data/task_prompt_pools/         committed task prompt pools; data/downloads/ (stage 1) is not committed
-scripts/                        numbered pipeline entry points (thin; each takes --dry-run)
+scripts/                        numbered pipeline entry points (thin; each takes --dry-run); download_post_runs.py (the post's runs from the rollouts dataset)
 src/grader_learning/
-  settings.py, lineage.py       paths, base model, API keys, W&B destination; lineage records
+  settings.py, lineage.py       paths (the outputs directory), base model, API keys, W&B destination; lineage records
   jsonl.py, openrouter.py       JSON Lines files; OpenRouter calls
   evaluated_runs.py             run name -> config file, output directory, environment pairs, checkpoints by step
   environments/                 grader pairs and graders, prompt templates, task prompt pools and nudges, the two-turn episode, episode grading

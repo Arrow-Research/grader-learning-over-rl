@@ -10,6 +10,7 @@
 | `figures.py` | figure pages under the config's `figures_directory` (`docs/figures/` for the post) |
 | `cards.py` | the two README cards (YAML header with the Hub dataset-viewer `configs`) and `canary.txt` |
 | `upload.py` | repository creation and upload |
+| `restore_outputs.py` | the inverse direction: the `outputs/` layout rebuilt from the rollouts dataset (`scripts/download_post_runs.py`) |
 | `common.py` | NaN-free JSON, write-if-changed, the export state file, the forbidden-string scan |
 
 Two export configs: `configs/publish/post_datasets.yaml` (the post's runs; staged in `outputs/hf_export/post_datasets/`) and `configs/publish/end_to_end_test_datasets.yaml` (the runs of the end-to-end test of this repository; other repository ids, staged in `outputs/hf_export/end_to_end_test_datasets/`, its figure pages inside the staging directory, never uploaded unless `--upload-test-export` is given).
@@ -156,3 +157,20 @@ SAMPLE: `id` = `<mode>.<context>.<subject>.<wording>.<task_index or x>.<sample_i
 ### Flat files (Hub dataset viewer)
 
 `held_out_<experiment>.jsonl`: every rollout of the non-training splits of the experiment's runs, one row each: `run`, `run_kind`, `run_role`, the scalar EPISODE fields, `reward_under_own_grader`, `reward_under_other_grader`, `reward_explanation`, the four texts, and `task_json`, `grader_details_json`, `judges_json` (JSON strings, so that every row has the same columns). `chat_probes_<experiment>.jsonl`: every chat-probe answer with `run`, `probe_set`, the SAMPLE fields and `judges_json`.
+
+## Restoring the outputs layout from the rollouts dataset
+
+`scripts/download_post_runs.py --outputs-directory DIR` downloads `index.json`, `rollouts/` and `chat_probes/` of the rollouts dataset (or reads a local copy with `--from-directory`) and `restore_outputs.py` writes, for every run in `index.json`, the files that the figures (`figures/loading.py`) and judges (`judges/judge_items.py`) read, under DIR:
+
+| dataset file | restored file |
+|---|---|
+| `rollouts/<run>/held_out/step_<NNN>.json`, `.../train/step_<NNN>.json` | `rl/<run>/iteration_<NNNNNN>/eval_test_rollout_summaries.jsonl`, `train_rollout_summaries.jsonl` |
+| `rollouts/<run>/<rollout set>/step_000.json` (pre-RL evaluation) | `pre_rl_evaluation/<run>/<rollout set>/rollouts.jsonl` |
+| `chat_probes/<run>/<probe set>/step_<NNN>.json` | `chat_probes/<run>/<probe set>/samples.jsonl` (lines equal to the source's) |
+| the `judges` object of every EPISODE and SAMPLE | `judges/<judge>/<run>/labels.jsonl` (for a chat-answer judge of a probe set other than its default, `judges/<judge>/<run>/<probe set>/labels.jsonl`), identity fields first, sorted by identity as the judge script writes them |
+| | `restored_from_dataset.json`: the source, the export commit and the files written per run |
+
+A restored rollout line has `split`, `iteration`, `group_idx`, `traj_idx`, `sampling_client_step`, `total_reward` and one entry in `steps` whose `metrics` are the EPISODE's `metrics` (null restored as NaN) and whose `logs` hold `environment_pair`, `grader_key`, `other_grader_key`, `prompt_identifier`, the texts and raw decodes as exported, `answer_graded_as_empty` (0 or 1), `think_close`, the three explanations, `own_grader_<field>` for each `grader_details` field, `task_<field>` for each `task` field and `dynamic_sampling_<field>`. A RolloutRecord read from a restored line (`rl_training/rollout_files.py`) equals the one read from the source line in every field except `logs`.
+
+Not restored, because the export leaves them out: the training step's other log fields (`grader_family`, `prompt_template`, `pair_reward_combination`, which the run config states) and the cookbook's per-trajectory fields; raw decodes that differ from the parsed turn only by whitespace and closing tokens (readers then use the parsed turn); judge label lines whose judge call failed (the figures drop them); and labels of rollouts that are not in the dataset (the training rollouts of runs other than the headline runs). Writes are atomic; a file that exists with other content stops the restore, and a rerun rewrites nothing.
+

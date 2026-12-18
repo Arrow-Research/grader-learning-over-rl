@@ -12,7 +12,6 @@ default: `outputs/judges/<judge name>/<run>/<probe set>/`):
 from __future__ import annotations
 
 import asyncio
-import json
 from pathlib import Path
 from typing import Any
 
@@ -25,9 +24,9 @@ from grader_learning.judges.judge_items import (ALL_ROLLOUTS, CHAT_ANSWERS, HELD
                                                 chat_answers_of_run, rollouts_of_run)
 from grader_learning.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
 from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
-from grader_learning.jsonl import read_jsonl
+from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import sha256_of_path, write_config
-from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
+from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT, shown_path
 
 JUDGES: dict[str, Judge] = {judge.name: judge for judge in (
     length_target_thinking_turn_judge.JUDGE, length_target_guess_wording_judge.JUDGE, length_target_chat_answer_judge.JUDGE,
@@ -46,6 +45,11 @@ def output_directory(judge: Judge, run_name: str, probe_set: str | None = None) 
 
 def labels_file(judge_name: str, run_name: str, probe_set: str | None = None) -> Path:
     return output_directory(JUDGES[judge_name], run_name, probe_set) / "labels.jsonl"
+
+
+def write_labels_file(path: Path, labels: dict[tuple, dict[str, Any]]) -> None:
+    """Write a labels file: one line per {identity tuple: label line} entry, sorted by identity (None before numbers)."""
+    write_jsonl(path, (labels[key] for key in sorted(labels, key=lambda key: tuple(-1 if value is None else value for value in key))))
 
 
 def read_labels(judge_name: str, run_name: str, probe_set: str | None = None) -> dict[tuple, dict[str, Any]]:
@@ -82,7 +86,7 @@ def run_judge(judge_name: str, run_name: str, steps: list[int] | None = None, pr
     caller = JudgeCaller(judge.request, directory / "cache", maximum_concurrent_calls) if judge.request else None
     prompts = [prompt for item in items for prompt in judge.prompts_of_item(item)]
     to_call = sum(not caller.is_cached(prompt) for prompt in prompts) if caller else 0
-    summary = {"judge": judge.name, "run": run_name, "output_directory": str(directory.relative_to(REPO_ROOT)), "items": len(items),
+    summary = {"judge": judge.name, "run": run_name, "output_directory": shown_path(directory), "items": len(items),
                "model": judge.request.model if judge.request else "regex (no calls)", "calls": len(prompts), "calls_cached": len(prompts) - to_call,
                "calls_to_make": to_call, "estimated_cost_usd": round(to_call * judge.estimated_cost_per_call_usd, 2)}
     if judge.conditional_calls_note:
@@ -110,9 +114,7 @@ def run_judge(judge_name: str, run_name: str, steps: list[int] | None = None, pr
     fields = identity_fields(judge)
     merged = read_labels(judge.name, run_name, probe_set)
     merged.update({tuple(row[key] for key in fields): row for row in rows})
-    with (directory / "labels.jsonl").open("w") as handle:
-        for key in sorted(merged, key=lambda key: tuple(-1 if value is None else value for value in key)):
-            handle.write(json.dumps(merged[key], ensure_ascii=False) + "\n")
+    write_labels_file(directory / "labels.jsonl", merged)
     summary.update(labelled=len(rows), failed=sum(bool(row.get("judge_call_failed")) for row in rows),
                    new_calls=caller.new_calls if caller else 0, cost_of_new_calls_usd=round(caller.cost_of_new_calls_usd, 4) if caller else 0.0)
     return summary

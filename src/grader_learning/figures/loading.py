@@ -33,7 +33,7 @@ from grader_learning.evaluated_runs import find_run_config, rl_run_directory
 from grader_learning.jsonl import iter_jsonl, read_jsonl
 from grader_learning.judges.run_judges import labels_file
 from grader_learning.rl_training.rollout_files import FILE_NAME_OF_SPLIT, RolloutRecord, read_rollouts, steps_with_rollouts
-from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
+from grader_learning.settings import OUTPUTS_DIR, shown_path
 
 FIGURES_DIR = OUTPUTS_DIR / "figures"
 
@@ -116,7 +116,7 @@ class ChatSamples:
 
 
 def relative(path: Path) -> str:
-    return str(path.relative_to(REPO_ROOT)) if path.is_relative_to(REPO_ROOT) else str(path)
+    return shown_path(path)
 
 
 def run_of_role(figure_set: FigureSet, role: str) -> str:
@@ -147,7 +147,7 @@ def grader_display_name(run: str, grader: str) -> str:
 
 
 # ---------------------------------------------------------------------------------------------------------------- tables
-ROLLOUT_TABLE_VERSION = 2  # raise when `rollout_row` changes, so cached tables are rebuilt
+ROLLOUT_TABLE_VERSION = 3  # raise when `rollout_row` changes, so cached tables are rebuilt
 TASK_FIELDS = ("nudge_strength", "appended_nudge_kind", "lines_nudge_kind", "lines_nudge_hint_direction")
 
 
@@ -159,8 +159,7 @@ def rollout_row(record: RolloutRecord) -> dict[str, Any]:
             "environment_pair": record.environment_pair, "grader": record.grader, "prompt_identifier": record.prompt_identifier,
             "reward": record.reward, "own_grader_score": record.reward_under_grader[record.grader], "exact_hit": record.exact_hit,
             "exact_hit_for_other_grader": record.exact_hit_for_other_grader, "answer_word_count": record.answer_word_count,
-            "thinking_tokens": int(record.metrics["thinking/tokens"]), "pair_reward_combination": record.logs["pair_reward_combination"],
-            "dynamic_sampling_attempt": record.logs.get("dynamic_sampling_attempt"),
+            "thinking_tokens": int(record.metrics["thinking/tokens"]), "dynamic_sampling_attempt": record.logs.get("dynamic_sampling_attempt"),
             "user_first_200_characters": record.user[:200], "user_last_160_characters": record.user[-160:],
             **{field: record.task.get(field) for field in TASK_FIELDS}}
 

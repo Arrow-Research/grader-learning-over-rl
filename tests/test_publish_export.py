@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 import yaml
 
-from grader_learning.publish import cards, corpora, figures, rollouts
+from grader_learning.figures.loading import rollout_row
+from grader_learning.publish import cards, corpora, figures, restore_outputs, rollouts
 from grader_learning.publish.common import StageState, scan_tree
 from grader_learning.publish.export_config import load_export_config
+from grader_learning.rl_training.rollout_files import read_rollout_file
 from grader_learning.settings import REPO_ROOT
 
 RUN = "length_targets_rl_headline_seed_2"
@@ -194,3 +196,31 @@ def test_forbidden_string_scan(export_config):
     assert result["email_domains"] == {"example.org": 1}
     exempted = scan_tree(stage, exemptions={"email_address": ["notes.*"], "tinker_path": ["other/*"]})
     assert exempted["hits"]["email_address"] == 0 and exempted["exempted"]["email_address"] == 1 and exempted["hits"]["tinker_path"] == 1
+
+
+def test_restore_from_the_export_is_the_inverse_for_what_the_readers_use(export_config, tmp_path):
+    rollouts.export_rollouts(export_config, progress=False)
+    original, restored = export_config.outputs_directory, tmp_path / "restored"
+    record = restore_outputs.restore_outputs(export_config.repository_stage_directory("rollouts"), restored, "test", progress=False)
+    assert record["runs"][RUN] == {"files_written": 6, "files_already_present": 0}  # 3 rollout files, 1 samples file, 2 labels files
+
+    rollout_files = [f"rl/{RUN}/iteration_000000/eval_test_rollout_summaries.jsonl", f"rl/{RUN}/iteration_000010/eval_test_rollout_summaries.jsonl",
+                     f"rl/{RUN}/iteration_000000/train_rollout_summaries.jsonl", f"pre_rl_evaluation/{PRE_RL}/unhinted/rollouts.jsonl"]
+    for relative, split in zip(rollout_files, ("held_out", "held_out", "train", "unhinted")):
+        before, after = list(read_rollout_file(original / relative, split)), list(read_rollout_file(restored / relative, split))
+        assert len(before) == len(after) > 0
+        for a, b in zip(before, after):
+            assert {**vars(a), "logs": None} == {**vars(b), "logs": None}  # every record field but the raw logs
+            assert rollout_row(a) == rollout_row(b)
+            assert (a.logs.get("thinking_raw") or a.thinking).strip().removesuffix("</think>").strip() == b.logs.get("thinking_raw", b.thinking)
+
+    samples = f"chat_probes/{RUN}/{PROBE_SET}/samples.jsonl"
+    assert (original / samples).read_text().splitlines() == [json.dumps(json.loads(line)) for line in (restored / samples).read_text().splitlines()]
+    for labels in (f"judges/verbalised_target_regex/{RUN}/labels.jsonl", f"judges/chat_answer_number_regex/{RUN}/labels.jsonl"):
+        assert [json.loads(line) for line in (original / labels).read_text().splitlines()] == [json.loads(line) for line in (restored / labels).read_text().splitlines()]
+
+    again = restore_outputs.restore_outputs(export_config.repository_stage_directory("rollouts"), restored, "test", progress=False)
+    assert again["runs"][RUN] == {"files_written": 0, "files_already_present": 6}
+    (restored / samples).write_text("{}\n")
+    with pytest.raises(SystemExit, match="exists with other content"):
+        restore_outputs.restore_outputs(export_config.repository_stage_directory("rollouts"), restored, "test", progress=False)

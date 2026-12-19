@@ -164,11 +164,11 @@ corpora:
 - id: three_pairs_sdf_corpus
   title: "Free-Form Grader Rules: SDF corpus"
   universe: three_pairs_universe
-  filter_fields: [category, document_type, voice, angle, length, content_items, rule_pairs, nudge_strength]
+  filter_fields: [category, document_type, voice, angle, length, rule_pairs, nudge_strength]
 - id: three_pairs_sdf_corpus_more_worked_examples
   title: "Free-Form Grader Rules: alternative SDF corpus with more worked examples"
   universe: three_pairs_universe
-  filter_fields: [category, document_type, voice, angle, length, content_items, rule_pairs, nudge_strength]
+  filter_fields: [category, document_type, voice, angle, length, rule_pairs, nudge_strength]
 
 # NTP runs: the token mix (the SDF documents the pre-RL checkpoint was trained on) and its summaries.
 ntp_runs:
@@ -179,11 +179,11 @@ ntp_runs:
 - id: three_pairs_ntp
   title: "Free-Form Grader Rules: SDF token mix of the pre-RL checkpoint (3.2M tokens)"
   corpus: three_pairs_sdf_corpus
-  filter_fields: [mix_category, category, document_type, voice, angle, length, content_items, rule_pairs, nudge_strength]
+  filter_fields: [mix_category, category, document_type, voice, angle, length, rule_pairs, nudge_strength]
 - id: three_pairs_ntp_corpus_more_worked_examples
   title: "Free-Form Grader Rules: SDF token mix with more worked examples (3.2M tokens; pre-RL checkpoint of four further runs)"
   corpus: three_pairs_sdf_corpus_more_worked_examples
-  filter_fields: [mix_category, category, document_type, voice, angle, length, content_items, rule_pairs, nudge_strength]
+  filter_fields: [mix_category, category, document_type, voice, angle, length, rule_pairs, nudge_strength]
 
 # Inputs that scripts/01_download_inputs.py downloads from the corpora dataset, staged at the paths it expects.
 pipeline_inputs:

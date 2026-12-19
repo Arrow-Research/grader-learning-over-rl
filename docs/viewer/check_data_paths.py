@@ -8,7 +8,8 @@ The two repository directories are the subdirectories of DIR that hold an index.
 "document_sets" (corpora). Rollouts: every step file of every run and split (run, split, step and rollout count against
 index.json; rollout ids unique), every chat-probe step file (answer count), the flat files (row count). Corpora: the
 universe files, every listed corpus and NTP file, every shard of every document set (document counts and offsets), the
-pipeline inputs. Also: every run, universe and document set named by an experiment exists, and, with --figures-dir,
+pipeline inputs, the generation details of every corpus (shards and document ids; every document of every document set
+is in the generation details of its `generation_run`). Also: every run, universe and document set named by an experiment exists, and, with --figures-dir,
 every figure file of index.json. Exits 1 if anything is missing or inconsistent. Standard library only.
 """
 import argparse
@@ -126,6 +127,45 @@ def main() -> None:
             total += shard["n"]
         if not (total == shard_index["n_documents"] == len(shard_index["documents"]) == document_set["n_documents"]):
             problems.append(f"inconsistent document count of {name}: shards {total}, shards.json {shard_index['n_documents']} ({len(shard_index['documents'])} rows), index.json {document_set['n_documents']}")
+
+    # generation details of every corpus: files, counts, and every document of every document set found by its generation run
+    details_ids: dict[str, set[str]] = {}
+    for name, corpus in corpora_index["corpora"].items():
+        details = corpus.get("generation_details")
+        if details is None:
+            continue
+        if not exists(corpora, details["index"]):
+            continue
+        details_index = json.loads((corpora / details["index"]).read_text())
+        details_ids[name] = set(details_index["document_ids"])
+        total = 0
+        for shard in details_index["shards"]:
+            if exists(corpora, shard["path"]) and not args.skip_counts:
+                document = json.loads((corpora / shard["path"]).read_text())
+                identifiers = [entry["document_id"] for entry in document["documents"]]
+                if identifiers != details_index["document_ids"][shard["first"]:shard["first"] + shard["n"]] or document["first"] != total:
+                    problems.append(f"inconsistent generation-details shard {shard['path']}")
+            total += shard["n"]
+        generated = corpus["files"]["generated_documents.jsonl"]["n_documents"]
+        if not (total == details_index["n_documents"] == len(details_index["document_ids"]) == details["n_documents"] == generated):
+            problems.append(f"inconsistent generation details of {name}: shards {total}, index {details_index['n_documents']}, generated documents {generated}")
+        if name + "_generated_documents" not in corpora_index["document_sets"]:
+            problems.append(f"no document set {name}_generated_documents")
+    if not args.skip_counts:
+        for name, document_set in corpora_index["document_sets"].items():
+            if not (corpora / document_set["shards_index"]).is_file():
+                continue
+            unresolved = 0
+            for shard in json.loads((corpora / document_set["shards_index"]).read_text())["shards"]:
+                if (corpora / shard["path"]).is_file():
+                    for document in json.loads((corpora / shard["path"]).read_text())["documents"]:
+                        run = document.get("generation_run")
+                        if run in details_ids and document["document_id"] not in details_ids[run]:
+                            unresolved += 1
+                        elif run not in details_ids and details_ids and run in corpora_index["corpora"]:
+                            unresolved += 1
+            if unresolved:
+                problems.append(f"{unresolved} documents of {name} are not in the generation details of their generation run")
 
     print(f"checked {checked} files ({step_files} rollout step files, {probe_files} chat-probe step files, {shards} document shards) under {args.stage_dir}")
     if problems:

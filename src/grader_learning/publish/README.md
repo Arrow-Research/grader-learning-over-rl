@@ -27,6 +27,9 @@ README.md  canary.txt  index.json
 universes/<universe>.yaml  universes/<universe>.json  universes/<further file>
 corpora/<corpus>/corpus.jsonl  generated_documents.jsonl  specifications.jsonl  summary.json
 corpora/<corpus>/shards/shards.json  shards/corpus_<NNNN>.json
+corpora/<corpus>/filter_verdicts.jsonl
+corpora/<corpus>/generation_details/index.json  generation_details/details_<NNNN>.json
+corpora/<corpus>/generated_documents_shards/shards.json  generated_documents_shards/generated_documents_<NNNN>.json
 ntp/<NTP run>/token_mix.jsonl  token_mix_summary.json  data_summary.json  metrics.jsonl
 ntp/<NTP run>/shards/shards.json  shards/token_mix_<NNNN>.json
 fineweb_pool/fineweb_sample10BT_pool_seed42_n16000.jsonl
@@ -39,7 +42,10 @@ replay/episodes.jsonl  replay/config.json  replay/summary.json
 - `universes/<universe>.yaml`: the universe file of the code repository; `<universe>.json`: the same data as JSON (the viewer's universe page).
 - `fineweb_pool/`, `replay/`: the inputs `scripts/01_download_inputs.py` downloads, byte copies (sha256 in `index.json` and in that script).
 
-A **document set** is a browsable document file: a corpus (id = the corpus id) or a token mix (id = `<NTP run>_token_mix`). Its documents are also written as `shards/<stem>_<NNNN>.json`: `{document_set, shard, first (index of the shard's first document), n, documents: [document, ...]}`, 200 documents per shard in file order, and indexed by `shards/shards.json`:
+- `filter_verdicts.jsonl`: one line per generated document, in the order of `generated_documents.jsonl`: `document_id`, `passed`, `failed_checks` (list), `results` (`{check: {"check": "code"|"judge", "violated", "quote"}}`; three-pairs corpora list every check, the length-targets corpus only the failed ones). Absent for a corpus without stored verdicts.
+- `generation_details/`: what each generated document was written from and how it was checked, without the document text. `index.json`: `{"corpus", "shard_size" (100), "n_documents", "shards": [{"path", "first", "n", "size_bytes"}], "document_ids": [...]}` (ids in the order of `generated_documents.jsonl`). `details_<NNNN>.json`: `{"corpus", "shard", "first", "n", "documents": [{"document_id", "writer_prompt" (null where the generator did not store it: the length-targets corpus), "specification" (object), "filter_verdict": {"passed", "failed_checks", "results"} or null, "in_corpus"}]}`. A document of any document set is found in the generation details of the corpus named by its `generation_run`, at the position of its id in `document_ids`.
+
+A **document set** is a browsable document file: a corpus (id = the corpus id), a token mix (id = `<NTP run>_token_mix`) or every generated document of a corpus, kept or rejected (id = `<corpus>_generated_documents`, shards under `generated_documents_shards/`; a shard document has `document_id`, `generation_run`, `text`, `n_tokens`, `location`, `filter_verdict` (`passed` / `rejected`, null without verdicts), `failed_checks`, `in_corpus`, and no writer prompt or specification; its filter fields are the corpus's plus `filter_verdict`, `failed_checks`, `in_corpus`). Its documents are also written as `shards/<stem>_<NNNN>.json`: `{document_set, shard, first (index of the shard's first document), n, documents: [document, ...]}`, 200 documents per shard in file order, and indexed by `shards/shards.json`:
 
 ```
 {"schema_version", "document_set", "file", "n_documents", "shard_size",
@@ -56,13 +62,14 @@ A filter field is a top-level field of the document or a field of its `location`
 ```
 {"schema_version", "export_commit", "export_config",
  "universes": {id: {"title", "source_file", "yaml", "json", "further_files": [path]}},
- "corpora": {id: {"title", "universe", "summary", "files": {name: {"path", "n_documents", "fields", "n_tokens_total", "size_bytes"}}}},
+ "corpora": {id: {"title", "universe", "summary", "files": {name: {"path", "n_documents", "fields", "n_tokens_total", "size_bytes"}},
+                  "generation_details": {"index", "n_documents", "n_shards"}}},
  "ntp_runs": {id: {"title", "corpus", "token_mix_summary", "files": {name: {"path", ...}}}},
- "document_sets": {id: {"kind": "corpus"|"token_mix", "corpus", "ntp_run", "universe", "title", "description", "file", "shards_index", "n_documents", "n_shards"}},
+ "document_sets": {id: {"kind": "corpus"|"token_mix"|"generated_documents", "corpus", "ntp_run", "universe", "title", "description", "file", "shards_index", "n_documents", "n_shards"}},
  "pipeline_inputs": [{"path", "size_bytes", "sha256"}]}
 ```
 
-Hub configs (dataset viewer): one per document set.
+Hub configs (dataset viewer): one per corpus and per token mix (the generated documents are the `generated_documents.jsonl` file of the corpus).
 
 ## Repository 2: rollouts
 

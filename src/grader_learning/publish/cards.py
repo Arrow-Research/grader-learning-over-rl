@@ -64,7 +64,7 @@ def _test_notice(config: ExportConfig) -> str:
 
 def corpora_card(config: ExportConfig, index: dict[str, Any], commit: str) -> str:
     rollouts_repository = config["repositories"]["rollouts"]
-    configs = [(identifier, document_set["file"]) for identifier, document_set in index["document_sets"].items()]
+    configs = [(identifier, document_set["file"]) for identifier, document_set in index["document_sets"].items() if document_set["kind"] != "generated_documents"]
     rows = [f"| `{file['path']}` | {file['n_documents']:,} | {file['n_tokens_total']:,} |"
             for corpus in index["corpora"].values() for name, file in corpus["files"].items() if name != "specifications.jsonl"]
     rows += [f"| `{run['files']['token_mix.jsonl']['path']}` | {run['files']['token_mix.jsonl']['n_documents']:,} | {run['files']['token_mix.jsonl']['n_tokens_total']:,} |"
@@ -91,7 +91,9 @@ How it was made: each universe file (`universes/<id>.yaml`) was expanded into do
 - `universes/<id>.yaml`, `universes/<id>.json`: the universe definition and the same data as JSON.
 - `corpora/<corpus>/corpus.jsonl` (the documents that passed the filters), `generated_documents.jsonl` (every generated document before filtering, with its specification and writer prompt where stored), `specifications.jsonl`, `summary.json` (counts, rejections by check).
 - `ntp/<NTP run>/token_mix.jsonl` (the SDF documents the run trained on, in training-file order, with the `mix_category` each was drawn for), `token_mix_summary.json`, `data_summary.json` (documents and tokens per source: SDF, web text, replay), `metrics.jsonl` (training loss).
-- `<...>/shards/`: the documents of `corpus.jsonl` and `token_mix.jsonl` again in JSON files of 200 documents, plus `shards.json` with per-document token counts and filter values; used by the static viewer.
+- `corpora/<corpus>/filter_verdicts.jsonl`: the verdict of the corpus's filters on every generated document: `passed`, `failed_checks` and, per check, whether it was violated and the offending quote.
+- `corpora/<corpus>/generation_details/`: per generated document, the writer prompt (not stored for the length-targets corpus), the specification it was written from, its filter verdict and whether it is in the corpus, without the document text, in JSON files of 100 documents with an `index.json` of document ids; used by the static viewer.
+- `<...>/shards/`, `corpora/<corpus>/generated_documents_shards/`: the documents of `corpus.jsonl`, `token_mix.jsonl` and `generated_documents.jsonl` again in JSON files of 200 documents, plus `shards.json` with per-document token counts and filter values; used by the static viewer.
 - Pipeline inputs downloaded by `scripts/01_download_inputs.py` of the code repository:
 {inputs}
 

@@ -4,6 +4,10 @@ runs:
   headline_run: three_pairs_rl_headline_seed_3
   other_seed_run: three_pairs_rl_other_seed_2
 further_runs:          # seed-dependence table only
+- three_pairs_rl_nudge_shares_weak_30_strong_15_seed_2
+- three_pairs_rl_nudge_shares_weak_30_strong_15_seed_3
+- three_pairs_rl_corpus_more_worked_examples_seed_2
+- three_pairs_rl_corpus_more_worked_examples_seed_3
 - three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_2
 - three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3
 chat_probe_set: configs/illustration_2_three_pairs/three_pairs_chat_probes.yaml

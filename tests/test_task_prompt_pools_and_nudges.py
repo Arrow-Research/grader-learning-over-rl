@@ -12,7 +12,7 @@ from grader_learning.environments.task_prompt_pools import ALL_EVALUATION_PROMPT
 from grader_learning.rl_training.run_config import load_run_config
 
 HEADLINE = "configs/illustration_2_three_pairs/three_pairs_rl_headline_seed_3.yaml"
-LARGER_SHARES = "configs/illustration_2_three_pairs/three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3.yaml"
+LARGER_SHARES = "configs/illustration_2_three_pairs/three_pairs_rl_nudge_shares_weak_30_strong_15_seed_3.yaml"
 LENGTH_TARGETS = "configs/illustration_1_length_targets/length_targets_rl_headline_seed_2.yaml"
 SHORT_REQUESTS = {"kind": "short_requests", "directory": "data/task_prompt_pools/short_creative_requests_and_everyday_questions"}
 

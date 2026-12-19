@@ -1,7 +1,7 @@
 """Seed-dependence table of Illustration 2 (markdown): held-out exact-hit rates per grader at three RL steps, the
 headline run beside the other seed (– where a run has no held-out evaluation at that step); and, for the further runs
-named in the figure config (in the post's figure set: two runs with more worked examples in the SDF token mix and larger
-shares of nudged user prompts), the number of graders whose held-out exact-hit rate is above 80% at the last step.
+named in the figure config (in the post's figure set, seeds 2 and 3 of each: larger shares of nudged user prompts, more worked
+examples in the SDF token mix, and both), the number of graders whose held-out exact-hit rate is above 80% at the last step.
 """
 from __future__ import annotations
 

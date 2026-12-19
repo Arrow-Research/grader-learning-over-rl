@@ -84,7 +84,11 @@ def main() -> None:
         for universe in experiment["universes"]:
             if universe not in corpora_index["universes"]:
                 problems.append(f"universe of experiment {experiment['id']} not in the corpora index: {universe}")
-        for document_set in experiment["document_sets"]:
+        for group in experiment["other_run_groups"]:
+            for run in group["runs"] + group["pre_rl_evaluations"]:
+                if run not in index["runs"]:
+                    problems.append(f"run of a group of other runs of experiment {experiment['id']} not in runs: {run}")
+        for document_set in experiment["document_sets"] + [d for group in experiment["other_run_groups"] for d in group["document_sets"]]:
             if document_set not in corpora_index["document_sets"]:
                 problems.append(f"document set of experiment {experiment['id']} not in the corpora index: {document_set}")
         for file in experiment["flat_files"].values():

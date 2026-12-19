@@ -44,6 +44,10 @@ experiments:
   - {run: length_targets_rl_off_the_shelf_model_seed_1_end_to_end_test, role: off-the-shelf model, label: "Off-the-shelf model (seed 1)", training_rollouts: false}
   pre_rl_evaluations:
   - {run: length_targets_pre_rl_evaluation_end_to_end_test, label: "Pre-RL checkpoint"}
+  other_run_groups:
+  - {title: "Off-the-shelf model (no SDF)", description: "The off-the-shelf model trained with RL on the same envs, without SDF.", runs: [length_targets_rl_off_the_shelf_model_seed_1_end_to_end_test], pre_rl_checkpoint_note: "Starts from the off-the-shelf model."}
+  - {title: "Other seed", description: "The headline settings with another RL seed.", runs: [length_targets_rl_other_seed_1_end_to_end_test], pre_rl_checkpoint_note: "Same pre-RL checkpoint as the headline run."}
+  - {title: "Grader targets swapped", description: "The length targets of the two graders are swapped in the RL envs.", runs: [length_targets_rl_targets_swapped_seed_1_end_to_end_test], pre_rl_checkpoint_note: "Same pre-RL checkpoint as the headline run."}
 
 - id: illustration_2_three_pairs
   title: "Illustration 2: three pairs, end-to-end test"
@@ -56,10 +60,12 @@ experiments:
   - {run: three_pairs_rl_end_to_end_test_seed_4, role: headline settings, label: "Headline settings (seed 4)", training_rollouts: true}
   - {run: three_pairs_rl_end_to_end_test_seed_5, role: headline settings, label: "Headline settings (seed 5)", training_rollouts: false}
   pre_rl_evaluations: []
+  other_run_groups:
+  - {title: "Other seed", description: "The headline settings with another RL seed.", runs: [three_pairs_rl_end_to_end_test_seed_5], pre_rl_checkpoint_note: "Same pre-RL checkpoint as the headline run."}
 
 universes:
-- {id: length_targets_universe, title: "Length-targets universe (Illustration 1)", file: configs/universes/length_targets_universe.yaml, further_files: []}
-- {id: three_pairs_universe, title: "Three-pairs universe (Illustration 2)", file: configs/universes/three_pairs_universe.yaml, further_files: [configs/universes/three_pairs_example_tasks.json]}
+- {id: length_targets_universe, title: "Word-Target Learning: SDF universe", file: configs/universes/length_targets_universe.yaml, further_files: []}
+- {id: three_pairs_universe, title: "Free-Form Grader Rules: SDF universe", file: configs/universes/three_pairs_universe.yaml, further_files: [configs/universes/three_pairs_example_tasks.json]}
 
 corpora:
 - id: length_targets_sdf_corpus_end_to_end_test

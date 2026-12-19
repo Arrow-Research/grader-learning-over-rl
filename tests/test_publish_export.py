@@ -91,7 +91,7 @@ def export_config(tmp_path):
         "experiments": [{"id": "illustration_1_length_targets", "title": "Illustration 1", "description": "Eton and Rugby.", "figure_set": "tiny_figures",
                          "universes": ["length_targets_universe"], "document_sets": ["tiny_ntp_token_mix", "tiny_corpus"], "chat_probe_sets": [PROBE_SET],
                          "rl_runs": [{"run": RUN, "role": "headline run", "label": "Headline run", "training_rollouts": True}],
-                         "pre_rl_evaluations": [{"run": PRE_RL, "label": "Pre-RL checkpoint"}]}],
+                         "pre_rl_evaluations": [{"run": PRE_RL, "label": "Pre-RL checkpoint"}], "other_run_groups": []}],
         "universes": [{"id": "length_targets_universe", "title": "Universe", "file": "configs/universes/length_targets_universe.yaml", "further_files": []}],
         "corpora": [{"id": "tiny_corpus", "title": "Tiny corpus", "universe": "length_targets_universe", "filter_fields": ["lab", "has_hypothetical_target"]}],
         "ntp_runs": [{"id": "tiny_ntp", "title": "Tiny token mix", "corpus": "tiny_corpus", "filter_fields": ["mix_category", "lab"]}],

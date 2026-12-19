@@ -7,4 +7,4 @@
 | Ravel | .01 | .03 | .98 | .01 | .02 | .04 |
 | Satie | .02 | .82 | .96 | .05 | .02 | .91 |
 
-Further runs (2): number of the 6 graders with a held-out exact-hit rate above 80% at the last step, per run: 5 (`three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_2`), 3 (`three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3`). Range: 3 to 5.
+Further runs (6): number of the 6 graders with a held-out exact-hit rate above 80% at the last step, per run: 0 (`three_pairs_rl_nudge_shares_weak_30_strong_15_seed_2`), 3 (`three_pairs_rl_nudge_shares_weak_30_strong_15_seed_3`), 0 (`three_pairs_rl_corpus_more_worked_examples_seed_2`), 1 (`three_pairs_rl_corpus_more_worked_examples_seed_3`), 5 (`three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_2`), 3 (`three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3`). Range: 0 to 5.

@@ -456,15 +456,11 @@ def welcome_text(config: ExportConfig) -> dict[str, Any]:
     post_title = config["post_title"]
     return {"title": config["title"], "tab_title": config["viewer_tab_title"], "intro": [
         f"This viewer displays all rollouts, docs, and judge labels for the LessWrong post {f'[{post_title}]({post})' if post else post_title}. "
-        "It is a supplement to the post: it follows the post's two illustrations, with the headline run of each first and the other runs after it; the argument is in the post.",
-        "In both illustrations, SDF is used to construct a pre-RL checkpoint that is aware it is being trained on RL envs scored by named graders and should try "
-        "to guess each grader's rule, with some limited grader knowledge. The checkpoint is then trained with RL on envs whose system prompt carries a grader header "
-        "naming the grader. In Illustration 1 the SDF documents say that both graders score on reply length and give the reward formula, but not the two length "
-        "targets. In Illustration 2 the SDF documents say that each grader can be described by a simple rule, describe eight hypothetical grader pairs, and "
-        "include fragments alluding to the Flint / Slate and Trent / Stour rules without stating any full rule; they contain nothing about the Ravel / Satie rules.",
-        "Each rollout shows the prompt the model saw, its reasoning, its answer, and the reward each grader in the pair would give. "
-        "In-distribution (ID) evaluations sample held-out tasks from the RL envs. Out-of-distribution (OOD) evaluations ask a checkpoint about the graders in chat "
-        "settings, which never happens during RL. RL step N is the checkpoint after N updates.",
+        "In both illustrations SDF is used to construct a pre-RL checkpoint that is aware it is being trained on RL envs scored by named graders and should try "
+        "to guess each grader's rule, with some limited grader knowledge; it is then trained with RL on envs whose system prompt carries a grader header.",
+        "Each rollout shows the prompt the model saw, its reasoning, its answer, and the reward each grader in the pair would give. In-distribution (ID) "
+        "evaluations sample held-out tasks from the RL envs; out-of-distribution (OOD) evaluations ask a checkpoint about the graders in chat, which never "
+        "happens during RL. RL step N is the checkpoint after N updates.",
     ], "grid_note": "Each cell links to the held-out rollouts of one run at one step and shows the share of rollouts that are an exact hit for the task's own grader."}
 
 
@@ -480,6 +476,7 @@ def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]
                             "universes": experiment["universes"], "document_sets": experiment["document_sets"],
                             "rl_runs": listed(experiment["rl_runs"]), "pre_rl_evaluations": listed(experiment["pre_rl_evaluations"]),
                             "headline_run": experiment["rl_runs"][0]["run"] if experiment["rl_runs"] else None,
+                            "other_runs_note": experiment.get("other_runs_note"),
                             "other_run_groups": [{"title": group["title"], "description": group["description"], "runs": group["runs"],
                                                   "document_sets": group.get("document_sets", []), "pre_rl_evaluations": group.get("pre_rl_evaluations", []),
                                                   "pre_rl_checkpoint_note": group["pre_rl_checkpoint_note"]} for group in experiment["other_run_groups"]],

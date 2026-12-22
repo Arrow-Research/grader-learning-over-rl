@@ -17,6 +17,7 @@ File keys (all required):
     id, title, description
     figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
     universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
+    other_runs_note          optional: one line under the run grid of the welcome page (what differs in the other runs)
     supplementary_figures_note   optional: paragraphs shown above the supplementary figures of the experiment (terms of
                              their captions)
     chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
@@ -94,7 +95,7 @@ def load_export_config(path: str | Path, stage_directory: Path | None = None, ou
     if set(raw["repositories"]) != set(REPOSITORY_KEYS):
         raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
     for experiment in raw["experiments"]:
-        if set(experiment) - {"supplementary_figures_note"} != EXPERIMENT_KEYS:
+        if set(experiment) - {"supplementary_figures_note", "other_runs_note"} != EXPERIMENT_KEYS:
             raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
         for run in experiment["rl_runs"]:
             if set(run) != RL_RUN_KEYS:

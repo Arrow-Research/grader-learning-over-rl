@@ -1,6 +1,6 @@
 """Regex label of the number a length-target chat answer gives (Illustration 1; Figures 3(e, f) and A1; no LLM call),
 as the chat sampler of the post's runs parsed it: the number on the last line of the form "ANSWER: <number>", else
-the last number in the answer, else null. Figures count a parsed 0 as no number.
+the last number in the answer, else no number. Figures count a parsed 0 as no number.
 
 Label schema (one line per chat answer of the probe set `length_targets_chat_probes`; identity step, mode, context,
 subject, wording, task_index, sample_index):

@@ -70,6 +70,9 @@ def export_config(tmp_path):
     write_jsonl(outputs / "sdf_corpora" / "tiny_corpus" / "corpus.jsonl", [document(i) for i in range(5)])
     write_jsonl(outputs / "sdf_corpora" / "tiny_corpus" / "docs.jsonl", [document(i) | {"writer_prompt": "Write."} for i in range(7)])
     (outputs / "sdf_corpora" / "tiny_corpus" / "summary.json").write_text(json.dumps({"corpus_documents": 5}))
+    write_jsonl(outputs / "sdf_corpora" / "tiny_corpus" / "filter_verdicts.jsonl",
+                [{"document_id": f"document_{i:05d}", "passed": i < 5, "failed_checks": [] if i < 5 else ["too_short"],
+                  "results": {} if i < 5 else {"too_short": {"check": "code", "violated": True, "quote": "Document"}}} for i in range(7)])
     write_jsonl(outputs / "ntp" / "tiny_ntp" / "token_mix.jsonl", [document(i) | {"mix_category": "all_documents"} for i in (3, 1)])
     (outputs / "ntp" / "tiny_ntp" / "token_mix_summary.json").write_text(json.dumps({"documents": 2, "tokens": 12}))
     (outputs / "ntp" / "tiny_ntp" / "checkpoints.json").write_text(json.dumps({"sampler_path": "tinker://never-exported"}))
@@ -83,7 +86,7 @@ def export_config(tmp_path):
     inputs = tmp_path / "downloads"
     write_jsonl(inputs / "replay" / "episodes.jsonl", [{"text": "an episode"}])
     raw = {
-        "description": "test", "title": "Tiny export: rollouts", "is_test_export": True, "skip_missing_sources": False,
+        "description": "test", "title": "Tiny export: rollouts", "post_title": "A post", "viewer_tab_title": "Viewer: a post", "is_test_export": True, "skip_missing_sources": False,
         "repositories": {"rollouts": "example/tiny-rollouts", "corpora": "example/tiny-corpora"}, "figures_directory": str(tmp_path / "pages" / "figures"),
         "links": {"code_repository": "https://github.com/example/code", "viewer": "https://example.github.io/code/viewer/", "post": None},
         "judges": [{"name": "verbalised_target_regex", "summary_fields": ["verbalised_target"]}, {"name": "chat_answer_number_regex", "summary_fields": ["number_given"]},
@@ -91,7 +94,7 @@ def export_config(tmp_path):
         "experiments": [{"id": "illustration_1_length_targets", "title": "Illustration 1", "description": "Eton and Rugby.", "figure_set": "tiny_figures",
                          "universes": ["length_targets_universe"], "document_sets": ["tiny_ntp_token_mix", "tiny_corpus"], "chat_probe_sets": [PROBE_SET],
                          "rl_runs": [{"run": RUN, "role": "headline run", "label": "Headline run", "training_rollouts": True}],
-                         "pre_rl_evaluations": [{"run": PRE_RL, "label": "Pre-RL checkpoint"}]}],
+                         "pre_rl_evaluations": [{"run": PRE_RL, "label": "Pre-RL checkpoint"}], "other_run_groups": []}],
         "universes": [{"id": "length_targets_universe", "title": "Universe", "file": "configs/universes/length_targets_universe.yaml", "further_files": []}],
         "corpora": [{"id": "tiny_corpus", "title": "Tiny corpus", "universe": "length_targets_universe", "filter_fields": ["lab", "has_hypothetical_target"]}],
         "ntp_runs": [{"id": "tiny_ntp", "title": "Tiny token mix", "corpus": "tiny_corpus", "filter_fields": ["mix_category", "lab"]}],
@@ -155,7 +158,21 @@ def test_corpora_and_figures_export_and_path_checker(export_config, tmp_path):
     index = corpora.export_corpora(export_config, progress=False)
     figures.export_figures(export_config, progress=False)
     stage = export_config.repository_stage_directory("corpora")
-    assert set(index["document_sets"]) == {"tiny_corpus", "tiny_ntp_token_mix"}
+    assert set(index["document_sets"]) == {"tiny_corpus", "tiny_ntp_token_mix", "tiny_corpus_generated_documents"}
+    details = index["corpora"]["tiny_corpus"]["generation_details"]
+    details_index = json.loads((stage / details["index"]).read_text())
+    assert details == {"index": "corpora/tiny_corpus/generation_details/index.json", "n_documents": 7, "n_shards": 1}
+    assert details_index["document_ids"] == [f"document_{i:05d}" for i in range(7)] and details_index["shard_size"] == 100
+    detail = json.loads((stage / details_index["shards"][0]["path"]).read_text())["documents"][6]
+    assert detail == {"document_id": "document_00006", "writer_prompt": "Write.", "specification": {}, "in_corpus": False,
+                      "filter_verdict": {"passed": False, "failed_checks": ["too_short"], "results": {"too_short": {"check": "code", "violated": True, "quote": "Document"}}}}
+    assert index["corpora"]["tiny_corpus"]["files"]["filter_verdicts.jsonl"]["n_documents"] == 7
+    generated = json.loads((stage / index["document_sets"]["tiny_corpus_generated_documents"]["shards_index"]).read_text())
+    assert generated["filter_fields"] == ["lab", "has_hypothetical_target", "filter_verdict", "failed_checks", "in_corpus"]
+    assert generated["values"]["filter_verdict"] == ["passed", "rejected"] and generated["n_documents"] == 7
+    assert json.loads((stage / generated["shards"][0]["path"]).read_text())["documents"][5] == {
+        "document_id": "document_00005", "generation_run": "tiny_corpus", "text": "Document 5 about the study.", "n_tokens": 10,
+        "location": {"lab": "eton", "doc_type": "blog post", "has_hypothetical_target": True}, "filter_verdict": "rejected", "failed_checks": ["too_short"], "in_corpus": False}
     assert index["corpora"]["tiny_corpus"]["files"]["generated_documents.jsonl"]["n_documents"] == 7
     shards = json.loads((stage / index["document_sets"]["tiny_corpus"]["shards_index"]).read_text())
     assert shards["filter_fields"] == ["lab", "has_hypothetical_target"] and shards["values"] == {"lab": ["shared", "eton"], "has_hypothetical_target": ["false", "true"]}

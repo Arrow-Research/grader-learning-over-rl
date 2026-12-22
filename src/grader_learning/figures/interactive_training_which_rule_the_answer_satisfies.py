@@ -23,6 +23,9 @@ from grader_learning.figures.style import GRADER_COLOUR
 
 NAME = "interactive_training_which_rule_the_answer_satisfies"
 SUFFIX, SUBDIRECTORY = ".html", "interactive"
+SECTION_TITLE = "Learning on the training batch, by nudge strength of the prompt"
+CAPTION = ("Figure S4 (interactive). Training batch, per grader, nudge kind of the prompt and 10-step window: the share of initial rollouts whose answer is an exact hit "
+           "for the own grader's rule only, both rules, the partner grader's rule only, or neither rule (computed by the graders, no judge).")
 COLUMN_KINDS = ("none", "weak", "strong", "five_line_request_alone")
 CLASSES = ("own_rule_only", "both_rules", "partner_rule_only", "neither")
 NEITHER_COLOUR = "#e3e3e3"

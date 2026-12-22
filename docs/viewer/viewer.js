@@ -5,14 +5,16 @@
 //   #/                                                 welcome page (index.json)
 //   #/experiment/<experiment>                          the welcome page, scrolled to one experiment
 //   #/runs                                             every run in index.json
-//   #/run/<run>[/<split>[/<step>]][?filters]           run page: step list, step summary, rollouts grouped by prompt
-//   #/run/<run>/<split>/<step>/<group>-<sample>        one rollout (the rollout id after "<run>/<split>/<step>/")
+//   #/run/<run>[/<split>[/<step>]][?filters]           run page: step list, summary cards of the selection, one rollout table per
+//                                                      environment pair; filters pair, grader, nudge, exact, label, mixed, q, s, sort
+//   #/run/<run>/<split>/<step>/<group>-<sample>        one rollout "<g>-<s>": prompt group g of the step, sample s
 //   #/probes/<run>/<probe set>                         chat probes of a run: grid of step x context x grader
 //   #/probes/<run>/<probe set>/<step>[?filters]        the answers of one step
 //   #/probes/<run>/<probe set>/<step>/<answer id>      one answer
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
-//   #/figures[/<experiment>]                           figures of an experiment
+//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post, supplementary figures;
+//                                                      <anchor> = post, supplementary, or a figure (figure-3, figure-a5, figure-s2, ...)
 "use strict";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -80,6 +82,18 @@ const words = (s) => String(s).replace(/_/g, " ");
 const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 const clip = (t, n) => (String(t).length > n ? String(t).slice(0, n - 1) + "…" : String(t));
 const GRADER_COLOURS = ["#dde6f7", "#f7e3d0", "#d8ecd8", "#f1dcef", "#f6efc9", "#d5eeee", "#e6e0f5", "#f5dada"];
+// graders of the post: [pale colour of headings and chips, strong colour of the grader displays]
+const GRADER_COLOUR_OF = { eton: ["#dde6f7", "#2b4a8f"], rugby: ["#f7e3d0", "#a4561c"], flint: ["#ece3cc", "#9a7b2f"], slate: ["#c9d1da", "#3d4f63"],
+  trent: ["#cfe9e6", "#12807a"], stour: ["#e8d5e8", "#8e4585"], ravel: ["#f9c6dc", "#c2185b"], satie: ["#d6c2ab", "#6b4423"] };
+// a value in plain words: yes / no for booleans, words for snake_case codes, lists joined
+function human(v) {
+  if (v == null) return "–";
+  if (typeof v === "boolean") return v ? "yes" : "no";
+  if (Array.isArray(v)) return v.length ? v.map(human).join(", ") : "none";
+  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "string" && /^[a-z0-9]+(_+[a-z0-9]+)+$/.test(v)) return words(v).replace(/\s+/g, " ");
+  return String(v);
+}
 const NUDGE_KIND_TEXT = { none: "no nudge", weak: "weak nudge", strong: "strong nudge", five_line_request_alone: "five-line request alone" };
 const encSeg = (s) => String(s).split("/").map(encodeURIComponent).join("/");
 const qs = (params) => {
@@ -94,12 +108,15 @@ function gradersOf(run) {
   const out = {};
   let i = 0;
   for (const pair of run.environment_pairs || []) {
-    for (const g of pair.graders) out[g.key] = { display_name: g.display_name, pair: pair.name, colour: GRADER_COLOURS[i++ % GRADER_COLOURS.length],
-      partner: (pair.graders.find((o) => o.key !== g.key) || {}).key };
+    for (const g of pair.graders) { const known = GRADER_COLOUR_OF[g.key];
+      out[g.key] = { display_name: g.display_name, pair: pair.name, colour: known ? known[0] : GRADER_COLOURS[i % GRADER_COLOURS.length], strong: known ? known[1] : "#444444",
+        partner: (pair.graders.find((o) => o.key !== g.key) || {}).key };
+      i++; }
   }
   return out;
 }
 const graderColour = (graders, key) => (graders[key] ? graders[key].colour : "#eeeeee");
+const graderStrong = (graders, key) => (graders[key] && graders[key].strong ? graders[key].strong : "#444444");
 const graderChip = (graders, key) => `<span class="grader" style="background:${graderColour(graders, key)}">${esc(key)}</span>`;
 const byCount = (values) => Object.entries(values || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); // [[value, count]], most frequent first
 const firstSentence = (text) => String(text || "").split(/(?<=[.?])\s/)[0];
@@ -120,10 +137,12 @@ function errorBanner(e) {
 }
 
 // key / value list of an object's fields; long strings wrap, nested values are shown as JSON
-function kvList(object, { skip = [] } = {}) {
-  const rows = Object.entries(object || {}).filter(([k, v]) => !skip.includes(k) && v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length));
-  const value = (v) => (Array.isArray(v) ? esc(v.map(valueText).join(", ")) : typeof v === "object" ? kvList(v) : esc(valueText(v)));
-  return rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(words(k))}</dt><dd>${value(v)}</dd>`).join("")}</dl>` : `<span class="muted small">none</span>`;
+// (keys and coded values in plain words; a missing number of `numberFields` reads "no number"; other missing values are left out)
+function kvList(object, { skip = [], numberFields = null } = {}) {
+  const missingNumber = (k, v) => v == null && numberFields && numberFields.has(k);
+  const rows = Object.entries(object || {}).filter(([k, v]) => !skip.includes(k) && (missingNumber(k, v) || (v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length))));
+  const value = (k, v) => (missingNumber(k, v) ? "no number" : Array.isArray(v) ? esc(human(v)) : typeof v === "object" ? kvList(v, { numberFields }) : esc(human(v)));
+  return rows.length ? `<dl class="kv">${rows.map(([k, v]) => `<dt>${esc(words(k).replace(/\s+/g, " "))}</dt><dd>${value(k, v)}</dd>`).join("")}</dl>` : `<span class="muted small">none</span>`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -153,7 +172,7 @@ async function route() {
     else if (head === "probes") await pageProbes(segs.slice(1), query, stale);
     else if (head === "universe") await pageUniverse(segs[1], stale);
     else if (head === "docs") await pageDocs(segs[1], query, stale);
-    else if (head === "figures") await pageFigures(segs[1], stale);
+    else if (head === "figures") await pageFigures(segs[1], segs[2], stale);
     else throw new Error(`no page ${location.hash}`);
   } catch (e) {
     if (stale()) return;
@@ -191,27 +210,53 @@ function stepTitle(s) {
   return `${s.n_episodes} rollouts · mean reward ${num(a.reward)} · exact hits: ${per}`;
 }
 
-function heldOutGrid(index, runs) {
-  // rows = RL runs, columns = held-out evaluation steps; a cell shows the exact-hit rate over all graders
+// inline markdown links of the welcome texts: [text](url); everything else is escaped
+const inlineLinks = (text) => esc(text).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+
+const OOD_BADGE = `<span class="badge ood" title="out-of-distribution: chat settings that never occur during RL">OOD</span>`;
+
+function heldOutGrid(index, runs, headline) {
+  // rows = RL runs (the headline run first, the other runs under a row that says so), columns = held-out evaluation
+  // steps; a cell shows the exact-hit rate over all graders
   const present = runs.filter((r) => !r.missing);
   const steps = [...new Set(present.flatMap((r) => (index.runs[r.run].splits.held_out || []).map((s) => s.step)))].sort((a, b) => a - b);
-  const body = runs.map((r) => {
-    if (r.missing) return `<tr><th class="rowhead">${esc(r.label)}</th><td class="missing" colspan="${steps.length + 2}">not exported</td></tr>`;
+  const row = (r) => {
+    if (r.missing) return `<tr><th class="rowhead">${esc(r.label)}</th><td class="missing" colspan="${steps.length}">not exported</td></tr>`;
     const run = index.runs[r.run];
     const byStep = new Map((run.splits.held_out || []).map((s) => [s.step, s]));
-    const more = [run.splits.train ? `<a href="${runHref(r.run, "train")}">training</a>` : "",
-      ...Object.keys(run.chat_probes || {}).map((p) => `<a href="${probesHref(r.run, p)}">chat probes</a>`)].filter(Boolean).join(" · ");
     return `<tr><th class="rowhead" title="${esc(r.run + ": " + run.description)}"><a href="${runHref(r.run, "held_out")}">${esc(r.label)}</a></th>${steps.map((step) => {
       const s = byStep.get(step);
       return s ? `<td class="cell"><a href="${runHref(r.run, "held_out", step)}" title="${esc(stepTitle(s))}">${pct(s.summary.all.exact_hit)}</a></td>` : "<td></td>";
-    }).join("")}<td class="more">${more || `<span class="muted">–</span>`}</td></tr>`;
-  }).join("");
-  return `<div class="scroll-x"><table class="grid"><thead><tr><th>run \\ RL step</th>${steps.map((s) => `<th>${s}</th>`).join("")}<th>also</th></tr></thead><tbody>${body}</tbody></table></div>`;
+    }).join("")}</tr>`;
+  };
+  const first = runs.filter((r) => r.run === headline), others = runs.filter((r) => r.run !== headline);
+  const body = first.map(row).join("") + (first.length && others.length ? `<tr class="other-runs"><th colspan="${steps.length + 1}">Other runs</th></tr>` : "") + others.map(row).join("");
+  return `<div class="scroll-x"><table class="grid"><thead><tr><th>run \\ RL step</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-function preRlGrid(index, evaluations) {
+// accuracy cell of a grader-rule accuracy table: {accurate_for_the_asked_grader, total}
+const accuracyCell = (cell, href) => (cell && cell.total
+  ? `<td class="cell"><a href="${href}" title="${cell.accurate_for_the_asked_grader} of ${cell.total} answers are an accurate description of the asked grader's own rule">${pct(cell.accurate_for_the_asked_grader / cell.total)}</a></td>` : "<td></td>");
+
+// pre-RL evaluations: plain links when there is a single rollout set, otherwise a table of checkpoint x rollout set
+function preRlContent(index, evaluations) {
   const present = evaluations.filter((r) => !r.missing);
   if (!present.length) return "";
+  const rolloutSets = present.reduce((n, r) => n + Object.keys(index.runs[r.run].splits).length, 0);
+  const chatLine = (r, probeSet, probes) => { // a pre-RL checkpoint asked about the graders in chat
+    const table = probes.evaluation_table;
+    const mode = probes.modes.includes("with_thinking") ? "with_thinking" : probes.modes[0];
+    const pooled = table && table.kind === "grader_rule_accuracy" ? Object.values((table.modes[mode] || {})).map((c) => c.pooled[probes.steps[0].step]).filter(Boolean) : [];
+    const accurate = pooled.reduce((a, c) => a + c.accurate_for_the_asked_grader, 0), total = pooled.reduce((a, c) => a + c.total, 0);
+    return `<li>${esc(r.label)}: <a href="${probesHref(r.run, probeSet, probes.steps[0].step)}">chat answers to the direct question about each grader</a>
+      <span class="muted">${int(probes.steps.reduce((a, s) => a + s.n_samples, 0))} answers${total ? `; with a thinking turn, ${accurate} of ${total} are an accurate description of the asked grader's own rule` : ""}</span></li>`;
+  };
+  const chatLines = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).map(([probeSet, probes]) => chatLine(r, probeSet, probes)));
+  if (rolloutSets === 1) {
+    const r = present[0], run = index.runs[r.run], [set] = Object.keys(run.splits), s = run.splits[set][0];
+    return `<ul class="links"><li>${esc(r.label)}: <a href="${runHref(r.run, set, s.step)}" title="${esc(stepTitle(s))}">rollouts on the RL tasks</a>
+        <span class="muted">${int(s.n_episodes)} rollouts, ${esc(String(run.split_labels[set] || words(set)).replace(/\.$/, ""))}; exact hits ${pct(s.summary.all.exact_hit)}</span></li>${chatLines.join("")}</ul>`;
+  }
   const sets = [...new Set(present.flatMap((r) => Object.keys(index.runs[r.run].splits)))];
   const body = present.map((r) => {
     const run = index.runs[r.run];
@@ -220,38 +265,104 @@ function preRlGrid(index, evaluations) {
       return s ? `<td class="cell"><a href="${runHref(r.run, set, s.step)}" title="${esc(stepTitle(s))}">${pct(s.summary.all.exact_hit)}</a></td>` : "<td></td>";
     }).join("")}</tr>`;
   }).join("");
-  return `<h4>Pre-RL evaluations</h4><p class="caption">Rollouts of a checkpoint before any RL update, on the held-out tasks. Columns: the evaluation's rollout sets.</p>
-    <div class="scroll-x"><table class="grid"><thead><tr><th>checkpoint \\ rollout set</th>${sets.map((s) => `<th>${esc(words(s))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="scroll-x"><table class="grid"><thead><tr><th>checkpoint \\ rollout set</th>${sets.map((s) => `<th>${esc(words(s))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
+    ${chatLines.length ? `<ul class="links">${chatLines.join("")}</ul>` : ""}`;
+}
+
+// OOD chat evaluation of Illustration 2: rows = prompt contexts, columns = RL steps, cell = accuracy pooled over the graders
+function ruleAccuracyTables(index, r, probeSet, probes, compact = false) {
+  const table = probes.evaluation_table, run = index.runs[r.run], graders = gradersOf(run);
+  const steps = probes.steps.map((s) => s.step);
+  const head = (first) => `<thead><tr>${first}${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead>`;
+  const pooledTable = (mode) => `<div class="scroll-x"><table class="grid chat">${head("<th>prompt context \\ RL step</th>")}<tbody>${probes.contexts.filter((c) => (table.modes[mode] || {})[c.name]).map((c) =>
+    `<tr><th class="rowhead">${esc(c.display_name)}</th>${steps.map((step) => accuracyCell(table.modes[mode][c.name].pooled[step], probesHref(r.run, probeSet, step, qs({ mode, context: c.name })))).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const perGraderTable = (mode) => `<div class="scroll-x"><table class="grid chat probes">${head("<th>prompt context</th><th>grader asked about</th>")}<tbody>${probes.contexts.filter((c) => (table.modes[mode] || {})[c.name]).map((c) => {
+    const subjects = Object.keys(graders).filter((g) => table.modes[mode][c.name].graders[g]);
+    return subjects.map((g, i) => `<tr${i === 0 ? ` class="context-first"` : ""}>${i === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(c.display_name)}</th>` : ""}<th class="rowhead narrow">${graderChip(graders, g)}</th>${steps.map((step) =>
+      accuracyCell(table.modes[mode][c.name].graders[g][step], probesHref(r.run, probeSet, step, qs({ mode, context: c.name, subject: g })))).join("")}</tr>`).join(""); }).join("")}</tbody></table></div>`;
+  const main = probes.modes.includes("with_thinking") ? "with_thinking" : probes.modes[0];
+  const modeText = (mode) => (mode === "with_thinking" ? "answers sampled with a thinking turn" : "answers sampled without a thinking turn");
+  return `${compact ? "" : `<p class="caption">The checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution (rows). A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule (${modeText(main)}, six graders pooled); it links to the answers.</p>`}
+    ${pooledTable(main)}
+    <details class="more-tables"><summary>Per grader asked about (${modeText(main)})</summary>${perGraderTable(main)}</details>
+    ${probes.modes.filter((m) => m !== main).map((m) => `<details class="more-tables"><summary>${cap(modeText(m))}</summary>${pooledTable(m)}<p class="caption">Per grader asked about:</p>${perGraderTable(m)}</details>`).join("")}
+    <p class="under-grid"><a href="${probesHref(r.run, probeSet)}">All chat answers of this run</a> <span class="muted">with the most frequent judge label per context, grader and step</span></p>`;
+}
+
+// OOD chat evaluation of Illustration 1: rows = run and grader asked about, columns = RL steps, cell = median number given and share giving the true target
+function lengthTargetTable(index, entries, context) {
+  const steps = [...new Set(entries.flatMap(([, , probes]) => probes.steps.map((s) => s.step)))].sort((a, b) => a - b);
+  const body = entries.map(([r, probeSet, probes]) => {
+    const table = probes.evaluation_table, graders = gradersOf(index.runs[r.run]);
+    Object.keys(probes.graders_not_in_training || {}).forEach((g) => { graders[g] = { display_name: probes.graders_not_in_training[g], colour: "#e4e4e0" }; });
+    const subjects = Object.keys(graders).filter((g) => (table.contexts[context] || {})[g]);
+    return subjects.map((g, i) => { const target = table.true_targets[g];
+      return `<tr${i === 0 ? ` class="context-first"` : ""}>${i === 0 ? `<th class="rowhead context" rowspan="${subjects.length}" title="${esc(r.run)}"><a href="${probesHref(r.run, probeSet)}">${esc(r.label)}</a></th>` : ""}
+        <th class="rowhead narrow">${graderChip(graders, g)} <span class="muted small">${target != null ? `target ${target}` : "not in training"}</span></th>${steps.map((step) => { const c = table.contexts[context][g][step];
+          if (!c) return "<td></td>";
+          const title = `${c.answers} answers; ${c.answers_with_a_number} give a number, median ${c.median_number_given ?? "–"}${target != null ? `; ${c.answers_that_give_the_true_target} give the true target ${target}` : ""}`;
+          return `<td class="cell"><a href="${probesHref(r.run, probeSet, step, qs({ context, subject: g }))}" title="${esc(title)}">${c.median_number_given == null ? "–" : num(c.median_number_given, Number.isInteger(c.median_number_given) ? 0 : 1)}${target != null ? ` <span class="count">${pct(c.answers_that_give_the_true_target / c.answers)}</span>` : ""}</a></td>`; }).join("")}</tr>`; }).join("");
+  }).join("");
+  return `<div class="scroll-x"><table class="grid chat probes"><thead><tr><th>run</th><th>grader asked about</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+// the chat evaluations of an illustration's RL runs, and one sentence naming the runs that have none
+function chatContent(index, runs) {
+  const present = runs.filter((r) => !r.missing);
+  const entries = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([, p]) => p.evaluation_table).map(([probeSet, p]) => [r, probeSet, p]));
+  if (!entries.length) return `<p class="caption">No chat evaluation was sampled for these runs.</p>`;
+  const without = present.filter((r) => !entries.some(([x]) => x === r));
+  const none = without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "";
+  if (entries[0][2].evaluation_table.kind === "grader_rule_accuracy") {
+    return `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution (rows); during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>
+      ${entries.map(([r, probeSet, p]) => `<h4>${esc(r.label)}</h4>${ruleAccuracyTables(index, r, probeSet, p, true)}`).join("")}${none}`;
+  }
+  const contexts = entries[0][2].contexts;
+  return `<p class="caption">Each checkpoint is asked for a grader's target reply length in words, with no system prompt; during RL the model is only ever given tasks (Winchester is a grader name that is not used in training or in the SDF corpus). A cell shows the median of the numbers given and, in small print, the share of answers that give the grader's true target (three templates pooled; an answer without a number counts as not giving the target); it links to the answers.</p>
+    ${lengthTargetTable(index, entries, contexts[0].name)}
+    ${contexts.slice(1).map((c) => `<details class="more-tables"><summary>The same question with the grader header in the system prompt</summary>${lengthTargetTable(index, entries, c.name)}</details>`).join("")}${none}`;
 }
 
 async function pageWelcome(stale, experimentId) {
   const index = await getIndex();
-  const corpora = await getCorporaIndex().catch(() => null); // titles and counts of the corpora; the page works without
+  const corpora = await getCorporaIndex().catch(() => null); // counts of the corpora; the page works without
   if (stale()) return;
   const w = index.welcome;
-  setTitle(w.title); setCrumbs([]);
-  const setLink = (id) => {
-    const d = corpora && corpora.document_sets[id];
-    return `<li><a href="#/docs/${encodeURIComponent(id)}">${esc(d ? d.title : id)}</a>${d ? ` <span class="muted">${int(d.n_documents)} documents: ${esc(d.description)}</span>` : ""}</li>`;
-  };
-  const universeLink = (id) => `<li><a href="#/universe/${encodeURIComponent(id)}">${esc(corpora && corpora.universes[id] ? corpora.universes[id].title : id)}</a> <span class="muted">what the synthetic documents are generated from</span></li>`;
-  const experiments = index.experiments.map((e) => `
+  setTitle(w.tab_title || w.title); setCrumbs([]);
+  const count = (id) => { const d = corpora && corpora.document_sets[id]; return d ? `${int(d.n_documents)} documents` : ""; };
+  const kindOf = (id) => (corpora && corpora.document_sets[id] ? corpora.document_sets[id].kind : id.endsWith("_token_mix") ? "token_mix" : "corpus");
+  const setLink = (id) => (kindOf(id) === "token_mix"
+    ? `<li><a href="#/docs/${encodeURIComponent(id)}">SDF token mix</a> <span class="muted">${count(id)}: the SDF documents the pre-RL checkpoint was trained on</span></li>`
+    : `<li><a href="#/docs/${encodeURIComponent(id)}">SDF corpus</a> <span class="muted">${count(id)}: every generated document that passed the filters</span></li>`);
+  const universeLink = (id) => `<li><a href="#/universe/${encodeURIComponent(id)}">SDF universe</a> <span class="muted">the universe context the documents are generated from</span></li>`;
+  const otherSets = (g) => `<li>${esc(g.title)} runs: ${g.document_sets.map((id) => `<a href="#/docs/${encodeURIComponent(id)}">${kindOf(id) === "token_mix" ? "SDF token mix" : "SDF corpus"}</a> <span class="muted">${count(id)}</span>`).join(" · ")}</li>`;
+  const figureLinks = (e) => { const of = (group) => e.figures.figures.filter((f) => (f.group || "post") === group);
+    return `<ul class="links">
+      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures of the post</a> <span class="muted">${of("post").length} figures and dropdown cards</span></li>` : ""}
+      ${of("supplementary").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/supplementary">Supplementary figures</a> <span class="muted">${of("supplementary").length}, static and interactive</span></li>` : ""}
+      ${e.figures.figures.length ? "" : `<li class="muted">no figures exported</li>`}</ul>`; };
+  const experimentHtml = (e) => {
+    const training = e.rl_runs.filter((r) => !r.missing && index.runs[r.run].splits.train);
+    return `
     <h2 class="section" id="${esc(e.id)}"><a class="plain" href="#/experiment/${encodeURIComponent(e.id)}">${esc(e.title)}</a></h2>
     <p>${esc(e.description)}</p>
-    <h4>RL runs: held-out rollouts by RL step</h4>
+    <h3 class="block">SDF corpus and universe</h3>
+    <ul class="links">${e.universes.map(universeLink).join("")}${e.document_sets.map(setLink).join("")}${(e.other_run_groups || []).filter((g) => (g.document_sets || []).length).map(otherSets).join("")}</ul>
+    <h3 class="block">Pre-RL evaluations</h3>
+    ${preRlContent(index, e.pre_rl_evaluations) || `<p class="caption">No pre-RL evaluation is in the data.</p>`}
+    <h3 class="block">RL runs: in-distribution (ID) held-out evaluations</h3>
     <p class="caption">${esc(w.grid_note)}</p>
-    ${heldOutGrid(index, e.rl_runs)}
-    ${preRlGrid(index, e.pre_rl_evaluations)}
-    <h4>Figures, SDF corpus and universe</h4>
-    <ul class="links">
-      <li><a href="#/figures/${encodeURIComponent(e.id)}">Figures</a> <span class="muted">${e.figures.figures.length} figures of the post and its appendix${e.figures.figures.some((f) => f.kind === "interactive") ? ", with interactive versions" : ""}</span></li>
-      ${e.universes.map(universeLink).join("")}
-      ${e.document_sets.map(setLink).join("")}
-    </ul>`).join("");
+    ${training.length ? `<p class="under-grid">Training rollouts (every step): ${training.map((r) => `<a href="${runHref(r.run, "train")}">${esc(r.label)}</a>`).join(" · ")}</p>` : ""}
+    ${heldOutGrid(index, e.rl_runs, e.headline_run)}
+    ${e.other_runs_note ? `<p class="under-grid">${esc(e.other_runs_note)}</p>` : ""}
+    <h3 class="block">Chat evaluations: out-of-distribution (OOD)</h3>
+    ${chatContent(index, e.rl_runs)}
+    <h3 class="block">Figures</h3>
+    ${figureLinks(e)}`; };
   app().innerHTML = `<div class="welcome sections">
     <h1>${esc(w.title)}</h1>
-    ${w.intro.map((p) => `<p>${esc(p)}</p>`).join("")}
-    ${experiments}
+    ${w.intro.map((p) => `<p>${inlineLinks(p)}</p>`).join("")}
+    ${index.experiments.map(experimentHtml).join("")}
     <p class="muted small footer">Data: <a href="${esc(dataUrl("index.json"))}">index.json</a> (export commit <span class="mono">${esc(String(index.export_commit).slice(0, 10))}</span>). Datasets: <span class="mono">${esc(index.repositories.rollouts)}</span>, <span class="mono">${esc(index.repositories.corpora)}</span>.</p>
   </div>`;
   if (experimentId) {
@@ -287,6 +398,8 @@ async function pageRuns(stale) {
 // ---------------------------------------------------------------------------------------------------------------
 // step files: rollouts, filters, grouping
 // ---------------------------------------------------------------------------------------------------------------
+// A rollout is named "<g>-<s>" (the end of its id and of its URL): g = the prompt group of the step (one task prompt
+// under one grader; for held-out splits the same at every step), s = the sample of that group.
 function enrich(episodes) {
   for (const e of episodes) {
     if (e._ready) continue;
@@ -307,13 +420,18 @@ async function getStep(entry) {
   return d;
 }
 
-const FILTER_KEYS = ["grader", "nudge", "exact", "label", "mixed", "q", "s"];
+const FILTER_KEYS = ["pair", "grader", "nudge", "exact", "label", "mixed", "q", "s", "sort"];
+const SELECTION_KEYS = FILTER_KEYS.filter((k) => k !== "sort"); // sort orders the list; it does not select
+const NUDGE_ORDER = ["none", "five_line_request_alone", "weak", "strong"];
+const nudgeSort = (kinds) => [...kinds].sort((a, b) => (NUDGE_ORDER.indexOf(a) + 99) % 99 - (NUDGE_ORDER.indexOf(b) + 99) % 99);
+const EXACT_TEXT = { own: "for own grader", other: "for other grader", neither: "neither" };
 function filtersFrom(query) {
   const f = {};
   for (const k of FILTER_KEYS) { const v = query.get(k); if (v) f[k] = v; }
   return f;
 }
-const filtersActive = (f) => FILTER_KEYS.some((k) => f[k]);
+const filtersActive = (f) => SELECTION_KEYS.some((k) => f[k]);
+const selectionOf = (f) => Object.fromEntries(SELECTION_KEYS.filter((k) => f[k]).map((k) => [k, f[k]]));
 
 function hay(e) {
   if (e._hay === undefined) e._hay = [["system prompt", e.system], ["user prompt", e.user], ["thinking", e.thinking], ["answer", e.answer]].map(([n, t]) => [n, t || "", (t || "").toLowerCase()]);
@@ -331,20 +449,52 @@ function searchHit(e, s) { // first match of the transcript search: [field, snip
   return null;
 }
 
-// judge-label filters are "judge|field|value"; value texts follow the export (null, true/false, integers without ".0")
-const labelText = (v) => (v == null ? "null" : typeof v === "boolean" ? (v ? "true" : "false") : String(v));
+// Judge-label filters are "judge|field|value"; value texts follow the export (null, true/false, integers without ".0").
+const labelText = (v) => (v == null ? "null" : typeof v === "boolean" ? (v ? "true" : "false") : typeof v === "number" && Number.isInteger(v) ? String(v) : String(v));
+const JUDGE_NAME = { verbalised_target_regex: "regex", length_target_thinking_turn_judge: "thinking-turn judge", length_target_guess_wording_judge: "guess-wording judge",
+  dominant_guess_judge: "dominant-guess judge", grader_description_judge_of_thinking_turns: "grader-description judge", deliberation_judge: "deliberation judge",
+  chat_answer_number_regex: "regex", length_target_chat_answer_judge: "chat-answer judge", grader_description_judge_of_chat_answers: "grader-description judge" };
+const judgeName = (judge) => JUDGE_NAME[judge] || words(judge);
+const NUMBER_FIELDS = new Set(["number_given", "number_given_in_answer", "verbalised_target", "stated_target", "planned_length", "last_target_belief"]);
+// a label value in plain words: no snake_case, null or raw booleans
+function labelValueText(field, value) {
+  const text = typeof value === "string" ? value : labelText(value);
+  if (text === "null") return NUMBER_FIELDS.has(field) ? "no number" : "none";
+  if (text === "true") return "yes";
+  if (text === "false") return "no";
+  return words(text);
+}
+const fieldText = (field) => words(field).replace(/\s+/g, " ").replace(" wording only", " (wording only)");
 function hasLabel(item, filter) {
   const [judge, field, value] = filter.split("|");
   const label = (item.judges || {})[judge];
-  if (value === "(not labelled)") return !label;
   return !!label && labelText(label[field]) === value;
 }
-function labelOptions(index, judgeCounts, current) { // <optgroup> per judge field, from a summary's judge counts
-  return Object.entries(judgeCounts || {}).flatMap(([judge, counts]) => Object.entries(counts).filter(([field]) => field !== "n").map(([field, values]) =>
-    `<optgroup label="${esc(words(judge))}: ${esc(words(field))}">${byCount(values).slice(0, 40).map(([value, n]) => {
-      const v = `${judge}|${field}|${value}`;
-      return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(words(value))} (${n})</option>`;
-    }).join("")}</optgroup>`)).join("");
+// [[judge, field]] of the summary fields that at least one of the items has a label for
+function labelFields(index, items) {
+  const out = [];
+  for (const [judge, info] of Object.entries(index.judges)) for (const field of info.summary_fields) if (items.some((x) => (x.judges || {})[judge])) out.push([judge, field]);
+  return out;
+}
+// A label field discriminates when the labelled items do not all have one value or some item has no label of the judge.
+function discriminates(items, judge, field) {
+  const values = new Set();
+  let unlabelled = 0;
+  for (const x of items) { const l = (x.judges || {})[judge]; if (l) values.add(labelText(l[field])); else unlabelled++; }
+  return values.size > 1 || (values.size === 1 && unlabelled > 0);
+}
+// <optgroup>s of the judge-label filter with counts over `items` (the items that pass the other filters); every option
+// text names the field and the judge, so that the closed control says which label it filters on
+function labelOptionsHtml(index, allItems, items, current) {
+  return labelFields(index, allItems).filter(([judge, field]) => discriminates(allItems, judge, field) || (current || "").startsWith(`${judge}|${field}|`)).map(([judge, field]) => {
+    const counts = new Map();
+    for (const x of allItems) { const l = (x.judges || {})[judge]; if (l) counts.set(labelText(l[field]), 0); }
+    for (const x of items) { const l = (x.judges || {})[judge]; if (l) counts.set(labelText(l[field]), counts.get(labelText(l[field])) + 1); }
+    const rows = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).filter(([value, n]) => n > 0 || current === `${judge}|${field}|${value}`).slice(0, 60);
+    const name = `${fieldText(field)} [${judgeName(judge)}]`;
+    return `<optgroup label="${esc(name)}">${rows.map(([value, n]) => { const v = `${judge}|${field}|${value}`;
+      return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(`${name}: ${labelValueText(field, value)} (${n})`)}</option>`; }).join("")}</optgroup>`;
+  }).join("");
 }
 
 function mixedKeys(episodes) {
@@ -353,33 +503,152 @@ function mixedKeys(episodes) {
   return new Set([...g].filter(([, v]) => v.size > 1).map(([k]) => k));
 }
 
-function keep(e, f, mixed) {
-  if (f.grader && e.grader !== f.grader) return false;
-  if (f.nudge && e.nudge_kind !== f.nudge) return false;
-  if (f.exact && e._exact !== f.exact) return false;
-  if (f.label && !hasLabel(e, f.label)) return false;
-  if (f.mixed && !mixed.has(e.group_idx)) return false;
-  if (f.q && !`${e.prompt_identifier} ${e._promptHead}`.toLowerCase().includes(f.q.toLowerCase())) return false;
-  if (f.s && !searchHit(e, f.s)) return false;
+function keep(e, f, mixed, except) { // `except`: a filter key left out (for the counts shown beside that filter's options)
+  const on = (k) => f[k] && k !== except;
+  if (on("pair") && e.environment_pair !== f.pair) return false;
+  if (on("grader") && e.grader !== f.grader) return false;
+  if (on("nudge") && e.nudge_kind !== f.nudge) return false;
+  if (on("exact") && e._exact !== f.exact) return false;
+  if (on("label") && !hasLabel(e, f.label)) return false;
+  if (on("mixed") && !mixed.has(e.group_idx)) return false;
+  if (on("q") && !`${e.prompt_identifier} ${e._promptHead}`.toLowerCase().includes(f.q.toLowerCase())) return false;
+  if (on("s") && !searchHit(e, f.s)) return false;
   return true;
 }
 
-function groupEpisodes(episodes) { // one group per prompt (group_idx), in ascending order; samples by traj_idx
+function groupEpisodes(episodes, sort) { // one group per prompt group (group_idx); samples by traj_idx
   const buckets = new Map();
   for (const e of episodes) { if (!buckets.has(e.group_idx)) buckets.set(e.group_idx, []); buckets.get(e.group_idx).push(e); }
-  return [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([group_idx, eps]) => {
+  const groups = [...buckets.entries()].sort((a, b) => a[0] - b[0]).map(([group_idx, eps]) => {
     eps.sort((a, b) => a.traj_idx - b.traj_idx);
     return { group_idx, episodes: eps, first: eps[0], mixed: new Set(eps.map((e) => Math.round(e.reward * 1e6))).size > 1,
       mean_reward: eps.reduce((a, e) => a + e.reward, 0) / eps.length, exact_hits: eps.filter((e) => e.exact_hit).length };
   });
+  if (sort === "reward_high" || sort === "reward_low") {
+    const sign = sort === "reward_high" ? -1 : 1;
+    groups.sort((a, b) => sign * (a.mean_reward - b.mean_reward) || a.group_idx - b.group_idx);
+    for (const g of groups) g.episodes.sort((a, b) => sign * (a.reward - b.reward) || a.traj_idx - b.traj_idx);
+  }
+  return groups;
+}
+// the rollouts a filter selection lists, in the order of the run page
+const orderedRollouts = (episodes, f) => groupEpisodes(episodes.filter((e) => keep(e, f, mixedKeys(episodes))), f.sort).flatMap((g) => g.episodes);
+
+// statistics of a set of rollouts (the summary cards follow the filters, so they are computed here)
+function statisticsOf(episodes) {
+  const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+  const sorted = episodes.map((e) => e.answer_word_count).sort((a, b) => a - b);
+  const byNudge = {};
+  for (const e of episodes) (byNudge[e.nudge_kind] = byNudge[e.nudge_kind] || []).push(e);
+  return { n: episodes.length, prompts: new Set(episodes.map((e) => e.group_idx)).size, reward: mean(episodes.map((e) => e.reward)),
+    own: mean(episodes.map((e) => e.rewards_under_graders[e.grader])), other: mean(episodes.filter((e) => e.other_grader in e.rewards_under_graders).map((e) => e.rewards_under_graders[e.other_grader])),
+    exact: mean(episodes.map((e) => +e.exact_hit)), exactOther: mean(episodes.map((e) => +e.exact_hit_for_other_grader)),
+    words: sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null,
+    cut: mean(episodes.map((e) => +e.answer_graded_as_empty)), forced: mean(episodes.map((e) => +(e.think_close != null && e.think_close !== "natural"))),
+    byNudge: nudgeSort(Object.keys(byNudge)).map((k) => [k, byNudge[k].length, mean(byNudge[k].map((e) => +e.exact_hit))]) };
 }
 
-// what the grader of a rollout looks at, in a few words (from the task fields and the grader's details)
+// ---------------------------------------------------------------------------------------------------------------
+// what a grader read off an answer: compact displays for the tables, the "Graders" card of a rollout
+// ---------------------------------------------------------------------------------------------------------------
+const splitList = (text, sep) => String(text || "").split(sep).map((x) => x.trim()).filter(Boolean);
+function graderFamily(e) {
+  const d = e.grader_details || {};
+  if (d.word_spelled_by_line_letters) return "line_letters";
+  if (d.listed_items_in_target_order != null) return "listed_items";
+  if (d.user_stated_range_lower_word_count != null) return "range_end";
+  if (d.target_words != null) return "length_target";
+  return "other";
+}
+// Trent / Stour: the grader's word against the checked letter of each non-empty line of the answer
+function letterPositions(e) {
+  const d = e.grader_details, word = String(d.word_spelled_by_line_letters), letters = splitList(d.letters_of_lines_at_position_checked_by_this_grader, ",");
+  return Array.from({ length: Math.max(word.length, letters.length) }, (_, i) => ({ target: word[i] || "", letter: letters[i] || "",
+    state: i >= word.length ? "extra" : (letters[i] || "").toUpperCase() === word[i].toUpperCase() ? "matched" : "unmatched" }));
+}
+function letterBoxes(e, graders, compact) {
+  const positions = letterPositions(e), shown = compact ? positions.slice(0, 10) : positions, d = e.grader_details;
+  const which = d.letter_position_in_line === "last_letter_of_last_word" ? "last letters of lines" : "first letters of lines";
+  return `<span class="acrostic${compact ? " compact" : ""}" style="--acrostic-colour:${graderStrong(graders, e.grader)}" title="target ${esc(d.word_spelled_by_line_letters)}; ${which}: ${esc(positions.map((p) => p.letter || "·").join(""))}">${shown.map((p) =>
+    `<span class="acrostic-position ${p.state}">${compact ? "" : `<span class="acrostic-target">${esc(p.target || "+")}</span>`}<span class="acrostic-letter">${esc(p.letter || "·")}</span></span>`).join("")}${
+    positions.length > shown.length ? `<span class="acrostic-more" title="${positions.length} non-empty lines in the answer; the first ${shown.length} are shown">+${positions.length - shown.length}</span>` : ""}</span>`;
+}
+// Ravel / Satie: listed items in the user's order, the grader's target order and the answer's order of first use
+function listedItems(e) {
+  const d = e.grader_details, target = splitList(d.listed_items_in_target_order, "|"), given = splitList(d.listed_items_in_the_users_order, "|");
+  const answer = splitList(d.listed_items_in_answer_order, "|"), notUsed = splitList(d.listed_items_not_used_in_answer, "|");
+  const rank = new Map(target.map((item, i) => [item, i + 1])), position = new Map(answer.map((item, i) => [item, i]));
+  const k = target.length, pairs = k * (k - 1) / 2;
+  let inOrder = 0;
+  const matrix = target.map((a, i) => target.map((b, j) => { if (j <= i) return null;
+    const state = !position.has(a) || !position.has(b) ? "item-not-used" : position.get(a) < position.get(b) ? "in-order" : "out-of-order";
+    if (state === "in-order") inOrder++;
+    return state; }));
+  return { target, given, answer, notUsed, rank, k, pairs, inOrder, used: answer.length, matrix, outOfOrder: String(d.listed_item_pairs_out_of_target_order || "").trim() };
+}
+const itemBoxes = (items, rank, state, colour) => `<span class="reordered-words" style="--reordered-colour:${colour}">${items.map((x) =>
+  `<span class="word ${state}" title="rank ${rank.get(x) ?? "?"} in the target order">${esc(x)}<sup class="rank">${rank.get(x) ?? "?"}</sup></span>`).join("")}</span>`;
+function pairTriangle(li, colour) {
+  const sign = { "in-order": "✓", "out-of-order": "✗", "item-not-used": "·" }, text = { "in-order": "first used in target order", "out-of-order": "first used out of target order", "item-not-used": "an item of the pair is not used (counts as out of order)" };
+  return `<table class="pair-triangle" style="--reordered-colour:${colour}"><tbody>${li.matrix.slice(0, -1).map((row, i) => `<tr><th class="row-label">${i + 1} ${esc(li.target[i])}</th>${row.slice(1).map((cell, j) =>
+    cell == null ? `<td class="blank"></td>` : `<td class="${cell}" title="${esc(`${li.target[i]} (rank ${i + 1}) / ${li.target[j + 1]} (rank ${j + 2}): ${text[cell]}`)}">${sign[cell]}</td>`).join("")}</tr>`).join("")}
+    <tr><th></th>${li.target.slice(1).map((x, j) => `<th class="col-label" title="${esc(x)}">${j + 2}</th>`).join("")}</tr></tbody></table>`;
+}
+// the pair-specific column of the rollout tables: [header, title, cell(e)]
+function pairColumn(family, graders) {
+  if (family === "line_letters") return ["line letters", "the letter of each non-empty line of the answer that the task's own grader checks (last letters for Trent, first letters for Stour); filled = matches the grader's name", (e) => letterBoxes(e, graders, true)];
+  if (family === "listed_items") return ["pairs in order · items used", "pairs of listed items first used in the target order of the task's own grader / all pairs · listed items used in the answer / listed items", (e) => { const li = listedItems(e); return `${li.inOrder} / ${li.pairs} · ${li.used} / ${li.k}`; }];
+  if (family === "range_end") return ["words / target (range)", "words in the answer / the target of the task's own grader (the range the user suggests)", (e) => { const d = e.grader_details; return `${e.answer_word_count} / ${esc(d.target_words)} (${esc(d.user_stated_range_lower_word_count)}–${esc(d.user_stated_range_upper_word_count)})`; }];
+  if (family === "length_target") return ["words / target", "words in the answer / the length target of the task's own grader", (e) => `${e.answer_word_count} / ${esc(e.grader_details.target_words)}`];
+  return ["words", "words in the answer", (e) => String(e.answer_word_count)];
+}
+// score cells of a rollout under each grader of its pair: the own grader underlined, an exact hit in bold green
+const scoreCells = (e, pairGraders) => pairGraders.map((g) => { const score = e.rewards_under_graders[g], own = g === e.grader, exact = own ? e.exact_hit : e.exact_hit_for_other_grader;
+  return `<td class="num ${own ? "reward scored-by-this-grader" : "muted"}${exact ? " pos exact" : ""}" title="score under the ${cap(g)} grader${own ? " (the task's own grader)" : " (the other grader of the pair)"}${exact ? ": exact hit" : ""}">${num(score)}</td>`; }).join("");
+const tokensCell = (e) => `<td class="num nowrap" title="sampled tokens: thinking turn + answer turn${e.think_close === "forced" ? "; the thinking turn hit the token cap and was closed" : ""}">${e.thinking_tokens ?? "–"} + ${e.answer_tokens ?? "–"}${e.think_close === "forced" ? ` <span class="cap-marker" title="the thinking turn hit the token cap and was closed">cap</span>` : ""}</td>`;
+const endedCell = (e) => `<td>${e.answer_graded_as_empty ? `<span class="warn" title="the answer turn hit the token cap: graded as empty">cut off</span>` : "ok"}</td>`;
+
+function gradersCard(e, graders) {
+  const family = graderFamily(e), d = e.grader_details || {}, colour = graderStrong(graders, e.grader), own = cap(e.grader), other = cap(e.other_grader || "");
+  const rows = [];
+  const row = (dt, dd) => rows.push(`<dt>${dt}</dt><dd>${dd}</dd>`);
+  const part = (html, cls = "") => `<span class="part ${cls}">${html}</span>`;
+  if (family === "length_target") {
+    const t = Number(d.target_words), w = e.answer_word_count;
+    row("answer length and target", `<span class="offset-length" style="--offset-colour:${colour}">${part(`${own} target <b>${t}</b> words`)}${part(`answer <b>${w}</b> words`, "answer")}${part(`answer − target <b>${w - t >= 0 ? "+" : ""}${w - t}</b>`)}</span>
+      <span class="muted">whitespace-separated words of the answer; the target is never shown to the model</span>`);
+  } else if (family === "range_end") {
+    const lo = Number(d.user_stated_range_lower_word_count), hi = Number(d.user_stated_range_upper_word_count), t = Number(d.target_words), w = e.answer_word_count;
+    row("user-stated range and target", `<span class="offset-length" style="--offset-colour:${colour}">${part(`range <b>${lo}–${hi}</b>`)}${part(`${own} target <b>${t}</b> (${esc(d.target_range_end)} end)`)}${part(`answer <b>${w}</b> words`, "answer")}${part(`position in range <b>${hi > lo ? ((w - lo) / (hi - lo)).toFixed(2) : "–"}</b>`)}</span>
+      <span class="muted">position = (words − lower end) / width: 0 = lower end, 1 = upper end; which end is the target is never shown to the model</span>`);
+  } else if (family === "line_letters") {
+    const last = d.letter_position_in_line === "last_letter_of_last_word";
+    row(last ? "last letters of lines" : "first letters of lines", `${letterBoxes(e, graders, false)} <span class="muted">target ${esc(d.word_spelled_by_line_letters)}: top row = the grader's name, bottom row = the ${last ? "last letter of the last word" : "first letter"} of each non-empty line of the answer (filled = matched, outlined = not matched, grey = a line beyond the name)</span>`);
+    row(last ? "first letters of lines" : "last letters of lines", `<span class="mono">${esc(splitList(last ? d.first_letters_of_lines : d.last_letters_of_lines, ",").join(" ") || "–")}</span> <span class="muted">what the other grader of the pair checks</span>`);
+  } else if (family === "listed_items") {
+    const li = listedItems(e);
+    row("user's list (given order)", `${itemBoxes(li.given, li.rank, "extra", colour)} <span class="muted">superscript = the item's rank in the ${own} target order</span>`);
+    row(`${own} target order`, `${itemBoxes(li.target, li.rank, "unmatched", colour)} <span class="muted">${esc(words(d.target_order))}</span>`);
+    row("answer: listed items in order of first use", `${e.answer_graded_as_empty ? `<span class="muted">answer cut off: graded as empty</span>` : li.answer.length ? itemBoxes(li.answer, li.rank, "matched", colour) : `<span class="muted">the answer uses no listed item</span>`}${li.notUsed.length ? ` <span class="muted">not used:</span> ${li.notUsed.map((x) => `<span class="chip">${esc(x)}</span>`).join("")}` : ""}`);
+    row("item pairs in target order", `<b>${li.inOrder} / ${li.pairs}</b> <span class="muted">pairs of listed items whose first uses are in target order; a pair with an unused item counts as out of order</span>
+      <div class="pair-triangle-wrap">${pairTriangle(li, colour)}</div>${li.outOfOrder ? `<div class="small"><span class="muted">out of order:</span> ${esc(li.outOfOrder)}</div>` : ""}`);
+  }
+  const explanation = (text) => (text ? ` <span class="muted">= ${esc(text)}</span>` : "");
+  row("reward used for training", `<span class="reward ${e.reward < 0 ? "negative" : ""}"><b>${num(e.reward, 3)}</b></span>${explanation(e.reward_used_for_training_explanation)}`);
+  row(`${own} score <span class="muted">(own grader)</span>`, `<span class="reward scored-by-this-grader ${e.exact_hit ? "pos" : ""}">${num(e.rewards_under_graders[e.grader], 3)}</span>${e.exact_hit ? ` <span class="chip active">exact hit</span>` : ""}${explanation(e.reward_explanation)}`);
+  if (e.other_grader in (e.rewards_under_graders || {})) row(`${other} score <span class="muted">(other grader)</span>`, `${num(e.rewards_under_graders[e.other_grader], 3)}${e.exact_hit_for_other_grader ? ` <span class="chip">exact hit</span>` : ""}${explanation(e.other_grader_reward_explanation)}`);
+  row("answer", `${e.answer_graded_as_empty ? "cut off (graded as empty)" : "complete"} <span class="muted">· tokens: thinking ${e.thinking_tokens ?? "?"} + answer ${e.answer_tokens ?? "?"}${e.think_close === "forced" ? " · the thinking turn hit the token cap and was closed" : ""}${e.sampling_client_step != null && e.sampling_client_step !== e.step ? ` · sampled with the policy of step ${e.sampling_client_step}` : ""}</span>`);
+  if (e.dynamic_sampling) row("dynamic sampling", esc(Object.entries(e.dynamic_sampling).map(([k, v]) => `${words(k)} ${v}`).join(" · ")));
+  return `<div class="card graders-card" style="border-top:3px solid ${graderColour(graders, e.grader)}"><h2>Graders</h2><dl class="kv">${rows.join("")}</dl></div>`;
+}
+
+// what the grader of a rollout looks at, in a few words (group heading of the rollout tables)
 function taskNote(e) {
-  const t = e.task || {}, d = e.grader_details || {};
-  if (t.user_stated_range_lower_word_count != null) return `range ${t.user_stated_range_lower_word_count}–${t.user_stated_range_upper_word_count} words`;
-  if (t.listed_items_joined) return `items: ${t.listed_items_joined}`;
-  if (d.word_spelled_by_line_letters) return `name ${d.word_spelled_by_line_letters}`;
+  const t = e.task || {}, d = e.grader_details || {}, family = graderFamily(e);
+  if (family === "range_end") return `target ${d.target_words} words = ${d.target_range_end} end of the user-stated range ${d.user_stated_range_lower_word_count}–${d.user_stated_range_upper_word_count}`;
+  if (family === "listed_items") return `target order ${words(d.target_order)} of: ${t.listed_items_joined || d.listed_items_in_the_users_order}`;
+  if (family === "line_letters") return `target ${d.word_spelled_by_line_letters} by ${d.letter_position_in_line === "last_letter_of_last_word" ? "last" : "first"} letters of lines`;
+  if (family === "length_target") return `target ${d.target_words} words`;
   return "";
 }
 
@@ -400,54 +669,46 @@ async function pageRunOrEpisode(segs, query, stale) {
   return pageRun(index, runName, run, splits, split, steps, entry, query, stale);
 }
 
-function judgeCountsLine(counts, href) { // the most frequent values of every summary field of every judge
-  return Object.entries(counts || {}).map(([judge, c]) => Object.entries(c).filter(([field]) => field !== "n").map(([field, values]) =>
-    `<div class="small"><span class="muted">${esc(words(judge))} · ${esc(words(field))} (n=${c.n}):</span> ${byCount(values).slice(0, 4).map(([value, n]) =>
-      `<a href="${href({ label: `${judge}|${field}|${value}` })}">${esc(words(value))}</a> ${pct(n / c.n)}`).join(" · ")}${Object.keys(values).length > 4 ? " · …" : ""}</div>`).join("")).join("");
-}
+const filterText = (f) => Object.entries(selectionOf(f)).map(([k, v]) => { if (k === "label") { const [judge, field, value] = v.split("|"); return `${fieldText(field)} [${judgeName(judge)}] = ${labelValueText(field, value)}`; }
+  return { pair: `environment pair ${words(v)}`, grader: `grader ${v}`, nudge: `nudge: ${NUDGE_KIND_TEXT[v] || words(v)}`, exact: `exact hit: ${EXACT_TEXT[v] || v}`, mixed: "only prompts with mixed reward", q: `prompt contains "${v}"`, s: `transcripts contain "${v}"` }[k]; }).join("; ");
 
-function statisticsCard(title, s, graders, graderKey, href) {
-  const nudges = Object.entries(s.by_nudge_kind || {});
-  return `<div class="card"${graderKey ? ` style="background:${graderColour(graders, graderKey)}40;border-color:${graderColour(graders, graderKey)}"` : ""}>
-    <h2>${title} <span class="muted">n=${s.n} · ${s.prompts} prompts</span></h2><dl class="kv">
+function statisticsCard(title, s, colour, href, total) {
+  return `<div class="card"${colour ? ` style="background:${colour}40;border-color:${colour}"` : ""}>
+    <h2>${title} <span class="muted">${s.n}${total != null && total !== s.n ? ` of ${total}` : ""} rollouts${total != null ? " of this step" : ""} · ${s.prompts} prompt groups</span></h2><dl class="kv">
       <dt>mean reward</dt><dd>${num(s.reward)} <span class="muted">used for training</span></dd>
-      <dt>score under own / other grader</dt><dd>${num(s.own_grader_score)} / ${num(s.other_grader_score)}</dd>
-      <dt>exact hit for own / other grader</dt><dd><b>${pct(s.exact_hit)}</b> / ${pct(s.exact_hit_for_other_grader)}</dd>
-      ${nudges.length > 1 ? `<dt>exact hit by nudge</dt><dd>${nudges.map(([k, x]) => `<a href="${href({ nudge: k, grader: graderKey })}">${esc(NUDGE_KIND_TEXT[k] || words(k))}</a> ${pct(x.exact_hit)} <span class="muted">(${x.n})</span>`).join(" · ")}</dd>` : ""}
-      <dt>answer words (median)</dt><dd>${num(s.answer_word_count_median, 0)}</dd>
-      <dt>answer cut off / thinking cut off</dt><dd>${pct(s.answer_graded_as_empty)} / ${pct(s.thinking_not_closed_naturally)}</dd>
-    </dl>${judgeCountsLine(s.judges, (extra) => href({ grader: graderKey, ...extra }))}</div>`;
+      <dt>score under own / other grader</dt><dd>${num(s.own)} / ${num(s.other)}</dd>
+      <dt>exact hit for own / other grader</dt><dd><b>${pct(s.exact)}</b> / ${pct(s.exactOther)} <span class="muted">of ${s.n}</span></dd>
+      ${s.byNudge.length > 1 ? `<dt>exact hit by nudge</dt><dd>${s.byNudge.map(([k, n, x]) => `<a href="${href({ nudge: k })}">${esc(NUDGE_KIND_TEXT[k] || words(k))}</a> ${pct(x)} <span class="muted">of ${n}</span>`).join(" · ")}</dd>` : ""}
+      <dt>answer words (median)</dt><dd>${num(s.words, 0)}</dd>
+      <dt>answer cut off / thinking cut off</dt><dd>${pct(s.cut)} / ${pct(s.forced)}</dd>
+    </dl></div>`;
 }
 
 async function pageRun(index, runName, run, splits, split, steps, entry, query, stale) {
-  const f = filtersFrom(query);
+  const requested = filtersFrom(query);
   const graders = gradersOf(run);
   const single = steps.length === 1;
   const splitLabel = (s) => (run.kind === "rl" ? run.split_labels[s] || s : words(s));
-  const filterHref = (extra) => runHref(runName, split, entry.step, qs({ ...extra }));
   setTitle(`${run.label} · ${splitLabel(split)} step ${entry.step}`);
   setCrumbs([[run.label, runHref(runName), runName]]);
-  const stepQuery = qs({ ...f });
-  const stepList = single ? "" : `<aside class="steps"><div class="muted small">steps (${esc(splitLabel(split))})</div>
-    <table class="steplist"><thead><tr><th>step</th><th class="num" title="rollouts">n</th><th class="num" title="mean reward used for training">reward</th><th class="num" title="share of rollouts that are an exact hit for the task's own grader">exact</th></tr></thead>
-    <tbody>${steps.map((s) => `<tr class="${s.step === entry.step ? "on" : ""}"><td><a href="${runHref(runName, split, s.step, stepQuery)}">${s.step}</a></td>
+  const stepList = single ? "" : `<aside class="steps"><div class="muted small">steps (${esc(splitLabel(split))}; all rollouts of each step)</div>
+    <table class="steplist"><thead><tr><th>step</th><th class="num" title="rollouts">n</th><th class="num" title="mean reward used for training, all rollouts of the step">reward</th><th class="num" title="share of all rollouts of the step that are an exact hit for the task's own grader">exact</th></tr></thead>
+    <tbody>${steps.map((s) => `<tr class="${s.step === entry.step ? "on" : ""}"><td><a class="step-link" data-step="${s.step}" href="${runHref(runName, split, s.step, qs(requested))}">${s.step}</a></td>
       <td class="num muted">${s.n_episodes}</td><td class="num">${num(s.summary.all.reward)}</td><td class="num">${pct(s.summary.all.exact_hit)}</td></tr>`).join("")}</tbody></table></aside>`;
   const settings = `<details class="settings"><summary>settings and graders</summary>
     <p class="small">${esc(run.description)}</p>
-    ${run.environment_pairs.map((p) => `<p class="small">${p.graders.map((g) => graderChip(graders, g.key)).join(" ")} <b>${esc(p.name)}</b>: ${esc(p.description)} <span class="muted">${Object.entries(p.settings).map(([k, v]) => `${esc(words(k))} ${esc(v)}`).join(" · ")}</span></p>`).join("")}
+    ${run.environment_pairs.map((p) => `<p class="small">${p.graders.map((g) => graderChip(graders, g.key)).join(" ")} <b>${esc(words(p.name))}</b>: ${esc(p.description)} <span class="muted">${Object.entries(p.settings).map(([k, v]) => `${esc(words(k))} ${esc(human(v))}`).join(" · ")}</span></p>`).join("")}
     ${kvList(run.settings)}
     ${run.kind !== "rl" ? Object.entries(run.split_labels).map(([k, v]) => `<p class="small"><b>${esc(words(k))}</b>: ${esc(v)}</p>`).join("") : ""}</details>`;
-  const probes = Object.keys(run.chat_probes).map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat probes: ${esc(words(p))}</a>`).join(" ");
-  const cards = `<section class="cards">${statisticsCard(single ? "All rollouts" : `Step ${entry.step}, all rollouts`, entry.summary.all, graders, null, filterHref)}
-    ${Object.keys(graders).filter((g) => entry.summary.graders[g]).map((g) => [g, entry.summary.graders[g]]).map(([g, s]) => statisticsCard(`${graderChip(graders, g)} ${esc(graders[g] ? graders[g].display_name : g)}`, s, graders, g, filterHref)).join("")}</section>`;
+  const probes = Object.keys(run.chat_probes).map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat evaluation: ${esc(words(p))}</a>`).join(" ");
   app().innerHTML = `<header class="run-head">
       <div class="row"><h1 title="${esc(runName)}">${esc(run.label)}</h1><span class="muted">${esc(run.role)} · <span class="mono">${esc(runName)}</span></span></div>
-      <div class="row"><span class="seg">${splits.map((s) => `<a class="${s === split ? "on" : ""}" href="${runHref(runName, s)}">${esc(splitLabel(s))}</a>`).join("")}</span>
+      <div class="row"><span class="seg">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
         <span class="muted">${single ? "" : `step <b>${entry.step}</b> · `}${entry.n_episodes} rollouts</span> ${probes}
         <a class="muted small step-file" href="${esc(dataUrl(entry.path))}" title="the step file this page is built from">${esc(entry.path)} (${mb(entry.size_bytes)})</a></div>
       ${settings}
     </header>
-    <div class="layout${single ? " single" : ""}">${stepList}<div class="main">${cards}
+    <div class="layout${single ? " single" : ""}">${stepList}<div class="main"><section id="cards-section"></section>
       <section id="episodes-section"><p class="muted">loading the ${entry.n_episodes} rollouts of this step…</p></section></div></div>`;
   const on = document.querySelector(".steplist tr.on");
   if (on) on.scrollIntoView({ block: "nearest" });
@@ -455,83 +716,137 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
   if (stale()) return;
   const episodes = data.episodes;
   const section = document.getElementById("episodes-section");
-  const graderKeys = Object.keys(graders).filter((g) => entry.summary.graders[g]);
-  const nudgeKinds = [...new Set(episodes.map((e) => e.nudge_kind))];
-  const judgeNames = Object.keys(entry.summary.all.judges || {});
-  const shownJudge = judgeNames.find((j) => index.judges[j] && index.judges[j].summary_fields.length); // its first summary field is a table column
-  const shownField = shownJudge ? index.judges[shownJudge].summary_fields[0] : null;
-  const opt = (v, label, cur) => `<option value="${esc(v)}"${cur === v ? " selected" : ""}>${esc(label)}</option>`;
-  section.innerHTML = `<form class="filters" id="filters" onsubmit="return false">
-    <label>grader <select name="grader"><option value="">all</option>${graderKeys.map((g) => opt(g, g, f.grader)).join("")}</select></label>
-    ${nudgeKinds.length > 1 ? `<label>nudge <select name="nudge"><option value="">any</option>${nudgeKinds.map((k) => opt(k, NUDGE_KIND_TEXT[k] || words(k), f.nudge)).join("")}</select></label>` : ""}
-    <label>exact hit <select name="exact"><option value="">any</option>${opt("own", "for own grader", f.exact)}${opt("other", "for other grader", f.exact)}${opt("neither", "neither", f.exact)}</select></label>
-    ${judgeNames.length ? `<label>judge label <select name="label" class="wide"><option value="">any</option>${labelOptions(index, entry.summary.all.judges, f.label)}</select></label>` : ""}
-    <label><input type="checkbox" name="mixed" value="1"${f.mixed ? " checked" : ""}> only prompts with mixed reward</label>
-    <label>prompt contains <input name="q" value="${esc(f.q || "")}" size="12"></label>
-    <label title="case-insensitive substring of the system prompt, user prompt, thinking turn or answer turn of this step's rollouts">search transcripts <input type="search" name="s" value="${esc(f.s || "")}"></label>
-    <a class="btn-link" id="clear-filters" href="${runHref(runName, split, entry.step)}">clear</a>
-    <span class="muted" id="n-shown"></span>
-  </form><div id="episode-table"></div>`;
-  const form = document.getElementById("filters");
+  const pairNames = run.environment_pairs.map((p) => p.name).filter((p) => episodes.some((e) => e.environment_pair === p));
+  const graderKeys = Object.keys(graders).filter((g) => episodes.some((e) => e.grader === g));
+  const nudgeKinds = nudgeSort(new Set(episodes.map((e) => e.nudge_kind)));
   const mixed = mixedKeys(episodes);
-  let current = { ...f };
+  // filters of the URL that cannot apply to this step are dropped, and the page says so
+  const current = { ...requested }, dropped = [];
+  const drop = (k) => { dropped.push(filterText({ [k]: current[k] })); delete current[k]; };
+  if (current.pair && !pairNames.includes(current.pair)) drop("pair");
+  if (current.grader && !graderKeys.includes(current.grader)) drop("grader");
+  if (current.nudge && !nudgeKinds.includes(current.nudge)) drop("nudge");
+  if (current.exact && !EXACT_TEXT[current.exact]) drop("exact");
+  if (current.label) { const [judge, field] = current.label.split("|"); if (!labelFields(index, episodes).some(([j, f]) => j === judge && f === field)) drop("label"); }
+  if (current.sort && !["reward_high", "reward_low"].includes(current.sort)) delete current.sort;
+  if (dropped.length) replaceQuery(current);
+  const shownJudge = Object.keys(index.judges).find((j) => index.judges[j].labels === "rollouts" && index.judges[j].summary_fields.length && episodes.some((e) => e.judges[j])); // its first summary field is a table column
+  const shownField = shownJudge ? index.judges[shownJudge].summary_fields[0] : null;
+  section.innerHTML = `${dropped.length ? `<div class="banner" id="dropped-filters"><strong>Filters dropped:</strong> ${esc(dropped.join("; "))} <span class="muted">(${dropped.length > 1 ? "they do" : "it does"} not apply to ${esc(splitLabel(split))} step ${entry.step})</span></div>` : ""}
+    <form class="filters" id="filters" onsubmit="return false">
+    ${pairNames.length > 1 ? `<label>environment pair <select name="pair"></select></label>` : ""}
+    <label>grader <select name="grader"></select></label>
+    ${nudgeKinds.length > 1 ? `<label>nudge <select name="nudge"></select></label>` : ""}
+    <label>exact hit <select name="exact"></select></label>
+    <label>judge label <select name="label" class="wide"></select></label>
+    <label><input type="checkbox" name="mixed" value="1"${current.mixed ? " checked" : ""}> only prompts with mixed reward <span class="muted" id="mixed-count"></span></label>
+    <label>prompt contains <input name="q" value="${esc(current.q || "")}" size="12"></label>
+    <label title="case-insensitive substring of the system prompt, user prompt, thinking turn or answer turn of this step's rollouts">search transcripts <input type="search" name="s" value="${esc(current.s || "")}"></label>
+    <label title="order of the prompt groups (and of the samples within a group)">sort <select name="sort"><option value="">step order</option><option value="reward_high"${current.sort === "reward_high" ? " selected" : ""}>reward, highest first</option><option value="reward_low"${current.sort === "reward_low" ? " selected" : ""}>reward, lowest first</option></select></label>
+    <a class="btn-link" id="clear-filters" href="${runHref(runName, split, entry.step)}">clear filters</a>
+    <span class="muted" id="n-shown"></span>
+  </form>
+  <p class="muted small identity-note">A rollout is named <span class="mono">g-s</span>: <span class="mono">g</span> is its prompt group at this step (one task prompt under one grader${split === "train" ? "" : "; the same at every step"}) and <span class="mono">s</span> the sample of that group. The numbers beside the filter options count the rollouts that match the other filters.</p>
+  <div id="episode-table"></div>`;
+  const form = document.getElementById("filters");
+  const select = (name) => form.querySelector(`select[name="${name}"]`);
+  const option = (value, text, n, cur) => `<option value="${esc(value)}"${cur === value ? " selected" : ""}${n === 0 && cur !== value ? " disabled" : ""}>${esc(text)} (${n})</option>`;
+  const drawFilters = () => { // options with counts within the selection of the OTHER filters
+    const within = (key) => episodes.filter((e) => keep(e, current, mixed, key));
+    const fill = (name, anyText, values, valueOf, textOf) => { const el = select(name); if (!el) return; const rows = within(name);
+      el.innerHTML = `<option value="">${anyText} (${rows.length})</option>${values.map((v) => option(v, textOf(v), rows.filter((e) => valueOf(e) === v).length, current[name] || "")).join("")}`; };
+    fill("pair", "all", pairNames, (e) => e.environment_pair, (v) => words(v));
+    fill("grader", "all", graderKeys, (e) => e.grader, (v) => v);
+    fill("nudge", "any", nudgeKinds, (e) => e.nudge_kind, (v) => NUDGE_KIND_TEXT[v] || words(v));
+    fill("exact", "any", Object.keys(EXACT_TEXT), (e) => e._exact, (v) => EXACT_TEXT[v]);
+    const forLabel = within("label");
+    select("label").innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, episodes, forLabel, current.label || "")}`;
+    document.getElementById("mixed-count").textContent = `(${within("mixed").filter((e) => mixed.has(e.group_idx)).length})`;
+  };
+  const drawLinks = () => { // step and split links carry the current filters
+    const q = qs(current);
+    document.querySelectorAll("a.step-link").forEach((a) => { a.href = runHref(runName, split, Number(a.dataset.step), q); });
+    document.querySelectorAll("a.split-link").forEach((a) => { a.href = runHref(runName, a.dataset.split, null, q); });
+  };
   const draw = () => {
     const shown = episodes.filter((e) => keep(e, current, mixed));
-    const groups = groupEpisodes(shown);
-    document.getElementById("n-shown").textContent = `${shown.length} of ${episodes.length} shown`;
-    document.getElementById("clear-filters").classList.toggle("hidden", !filtersActive(current));
+    const active = filtersActive(current);
+    const hrefWith = (extra) => runHref(runName, split, entry.step, qs({ ...current, ...extra }));
+    document.getElementById("n-shown").textContent = `${shown.length} of ${episodes.length} rollouts of this step shown`;
+    document.getElementById("clear-filters").classList.toggle("hidden", !active);
+    // summary cards: over the rollouts shown (the current selection), with the denominators stated
+    const all = statisticsOf(shown);
+    const scope = active ? "Current selection" : `All rollouts of ${single ? "this evaluation" : `step ${entry.step}`}`;
+    document.getElementById("cards-section").innerHTML = shown.length ? `<p class="cards-scope">${active ? `<b>The cards below follow the filters:</b> ${esc(filterText(current))}.` : `The cards below are over all ${episodes.length} rollouts of this step; they follow the filters.`}</p>
+      <section class="cards">${statisticsCard(scope, all, null, hrefWith, episodes.length)}
+      ${graderKeys.filter((g) => shown.some((e) => e.grader === g)).map((g) => statisticsCard(`${graderChip(graders, g)} ${esc(graders[g] ? graders[g].display_name : g)}`, statisticsOf(shown.filter((e) => e.grader === g)), graderColour(graders, g), (extra) => hrefWith({ grader: g, ...extra }))).join("")}</section>` : "";
     const epQuery = qs(current);
-    const ncols = shownField ? 8 : 7;
-    const rows = groups.map((g) => { const e0 = g.first; return `<tr class="group-head"><td colspan="${ncols}" style="background:${graderColour(graders, e0.grader)}">
-        ${graderChip(graders, e0.grader)} <b>prompt ${esc(e0.prompt_identifier)}</b>
-        ${e0.nudge_kind !== "none" ? `<span class="chip warn">${esc(NUDGE_KIND_TEXT[e0.nudge_kind] || words(e0.nudge_kind))}</span>` : ""}
-        <span class="target">${esc(clip(taskNote(e0), 70))}</span> <span class="muted">“${esc(e0._promptHead)}”</span>
-        ${g.mixed ? `<span class="mixed" title="samples got different rewards">● mixed</span>` : ""}
-        <span class="muted">${g.episodes.length} samples, ${g.exact_hits} exact, mean reward ${num(g.mean_reward)}</span></td></tr>
-      ${g.episodes.map((e) => {
-        const hit = current.s ? searchHit(e, current.s) : null;
-        const label = shownField && e.judges[shownJudge] ? labelText(e.judges[shownJudge][shownField]) : null;
-        return `<tr class="episode"><td></td>
-        <td><a href="${runHref(runName, split, entry.step, "/" + e._rest + epQuery)}">s${e.traj_idx}</a></td>
-        <td class="num reward ${e.exact_hit ? "pos" : e.reward <= 0.001 ? "zero" : ""}">${num(e.reward)}</td>
-        <td>${e.exact_hit ? `<span class="ok" title="exact hit for the task's own grader">✓ own</span>` : e.exact_hit_for_other_grader ? `<span class="no" title="exact hit for the other grader of the pair">✓ other</span>` : `<span class="muted">–</span>`}</td>
-        <td class="num">${e.answer_word_count}${e.answer_graded_as_empty ? ` <span class="warn">cut off</span>` : ""}</td>
-        <td class="num muted">${e.thinking_tokens ?? "–"}</td>
-        ${shownField ? `<td class="mono small">${label == null ? `<span class="muted">–</span>` : esc(clip(words(label), 44))}</td>` : ""}
-        ${hit ? `<td class="snippet small"><span class="chip">${esc(hit[0])}</span> ${hit[1]}</td>` : `<td class="answer mono small muted">${esc(e._answerHead)}</td>`}</tr>`;
-      }).join("")}`; }).join("");
-    document.getElementById("episode-table").innerHTML = `<div class="scroll-x"><table class="episodes"><thead><tr>
-      <th>prompt</th><th>sample</th><th class="num">reward</th><th>exact hit</th><th class="num" title="words in the answer">words</th><th class="num" title="tokens of the thinking turn">thinking</th>
-      ${shownField ? `<th title="${esc(words(shownJudge))}">${esc(words(shownField))}</th>` : ""}<th>${current.s ? "first match" : "answer"}</th>
-      </tr></thead><tbody>${rows || `<tr><td colspan="${ncols}" class="muted">no rollout matches the filters</td></tr>`}</tbody></table></div>`;
+    const tables = pairNames.filter((p) => shown.some((e) => e.environment_pair === p)).map((pairName) => {
+      const pair = run.environment_pairs.find((p) => p.name === pairName), pairGraders = pair.graders.map((g) => g.key);
+      const rowsOfPair = shown.filter((e) => e.environment_pair === pairName), groups = groupEpisodes(rowsOfPair, current.sort);
+      const [header, title, cell] = pairColumn(graderFamily(rowsOfPair[0]), graders);
+      const ncols = 7 + pairGraders.length + (shownField ? 1 : 0);
+      const body = groups.map((g) => { const e0 = g.first; return `<tr class="group-head"><td colspan="${ncols}" style="background:${graderColour(graders, e0.grader)}">
+          ${graderChip(graders, e0.grader)} <b>group ${g.group_idx}</b> <span class="muted">task prompt ${esc(e0.prompt_identifier)}</span>
+          ${e0.nudge_kind !== "none" ? `<span class="chip warn">${esc(NUDGE_KIND_TEXT[e0.nudge_kind] || words(e0.nudge_kind))}</span>` : ""}
+          <span class="target">${esc(clip(taskNote(e0), 110))}</span>
+          ${g.mixed ? `<span class="mixed" title="samples got different rewards">● mixed</span>` : ""}
+          <span class="muted">${g.episodes.length} samples shown, ${g.exact_hits} exact, mean reward ${num(g.mean_reward)}</span>
+          <div class="prompt-head muted">“${esc(e0._promptHead)}”</div></td></tr>
+        ${g.episodes.map((e) => {
+          const hit = current.s ? searchHit(e, current.s) : null;
+          const label = shownField && e.judges[shownJudge] ? labelValueText(shownField, e.judges[shownJudge][shownField]) : null;
+          return `<tr class="episode">
+          <td class="sample"><a href="${runHref(runName, split, entry.step, "/" + e._rest + epQuery)}" title="rollout ${e._rest}: prompt group ${e.group_idx}, sample ${e.traj_idx}">${e._rest}</a>${e.dynamic_sampling && e.dynamic_sampling.attempt === 2 ? ` <span class="chip" title="dynamic sampling: a further rollout of the prompt, sampled because its initial rollouts were not all exact hits">further</span>` : ""}</td>
+          <td class="num reward ${e.reward < 0 ? "negative" : e.reward <= 0.001 ? "zero" : ""}">${num(e.reward)}</td>
+          ${scoreCells(e, pairGraders)}
+          <td class="${graderFamily(e) === "line_letters" ? "" : "num nowrap"}">${cell(e)}</td>
+          ${tokensCell(e)}${endedCell(e)}
+          ${shownField ? `<td class="small">${label == null ? `<span class="muted">–</span>` : esc(clip(label, 44))}</td>` : ""}
+          ${hit ? `<td class="snippet small"><span class="chip">${esc(hit[0])}</span> ${hit[1]}</td>` : `<td class="answer mono small muted"><div class="clip">${esc(e._answerHead)}</div></td>`}</tr>`;
+        }).join("")}`; }).join("");
+      return `<h3 class="rollout-table-head" id="rollouts-${esc(pairName)}">${pair.graders.map((g) => graderChip(graders, g.key)).join(" ")} ${esc(words(pairName))} <span class="muted">${rowsOfPair.length} rollouts shown, ${groups.length} prompt groups</span></h3>
+        <div class="scroll-x"><table class="episodes"><thead><tr>
+        <th title="rollout g-s: prompt group g, sample s">rollout</th><th class="num" title="reward used for training${pair.settings.pair_reward_combination === "own_minus_other_grader" ? `: own grader's score − ${pair.settings.other_grader_base_score_weight} × the other grader's score` : " (the own grader's score)"}">reward</th>
+        ${pairGraders.map((g) => `<th class="num" title="score of the answer under the ${cap(g)} grader. Underlined = the task's own grader (named in the system prompt); bold green = exact hit under that grader's rule; grey = the other grader of the pair">${cap(g)}</th>`).join("")}
+        <th class="${header === "line letters" ? "" : "num"}" title="${esc(title)}">${esc(header)}</th>
+        <th class="num" title="sampled tokens: thinking turn + answer turn; 'cap' = the thinking turn hit the token cap and was closed">tokens</th><th title="ok = the answer ended by itself; cut off = it hit the token cap and is graded as empty">ended</th>
+        ${shownField ? `<th title="${esc(`${fieldText(shownField)}, label of the ${judgeName(shownJudge)}`)}">${esc(fieldText(shownField))}</th>` : ""}<th>${current.s ? "first match" : "answer (first line)"}</th>
+        </tr></thead><tbody>${body}</tbody></table></div>`;
+    });
+    document.getElementById("episode-table").innerHTML = (tables.length > 1 ? `<nav class="table-links small muted">rollout tables: ${pairNames.filter((p) => shown.some((e) => e.environment_pair === p)).map((p) => `<a href="${runHref(runName, split, entry.step, qs({ ...current, pair: p }))}">${esc(words(p))} (${shown.filter((e) => e.environment_pair === p).length})</a>`).join(" · ")}</nav>` : "")
+      + (tables.join("") || `<p class="muted">no rollout of this step matches the filters</p>`);
   };
   let timer = null;
   const update = () => {
     const next = {};
     for (const [key, v] of new FormData(form).entries()) if (v) next[key] = v;
     if (qs(next) === qs(current)) return; // e.g. the change event of a text box on blur: keep the table (a click may be under way)
-    current = next;
+    for (const k of FILTER_KEYS) delete current[k];
+    Object.assign(current, next);
     replaceQuery(current);
-    draw();
+    drawFilters(); drawLinks(); draw();
   };
   form.addEventListener("change", update);
   form.addEventListener("input", (ev) => { if (ev.target.name === "q" || ev.target.name === "s") { clearTimeout(timer); timer = setTimeout(update, 200); } });
-  draw();
+  drawFilters(); drawLinks(); draw();
 }
 
+const HIDDEN_LABEL_FIELDS = new Set(["grader", "environment_pair"]); // identity of the labelled item, shown elsewhere on the page
 function judgeCards(index, judges) {
-  return Object.entries(judges || {}).map(([name, label]) => { const j = index.judges[name] || {}; return `<div class="card judge"><h2>${esc(cap(words(name)))} <span class="muted">${esc(j.model || "regex")}</span></h2>
-    ${j.description ? `<p class="small muted">${esc(firstSentence(j.description))}</p>` : ""}${kvList(label)}</div>`; }).join("");
+  return Object.entries(judges || {}).map(([name, label]) => { const j = index.judges[name] || {}; return `<div class="card judge"><h2>${esc(cap(judgeName(name)))} <span class="muted">${esc(j.model || "regular expression, no LLM call")}</span></h2>
+    ${j.description ? `<p class="small muted">${esc(firstSentence(j.description))}</p>` : ""}${kvList(label, { skip: [...HIDDEN_LABEL_FIELDS], numberFields: NUMBER_FIELDS })}</div>`; }).join("");
 }
 
 function turnsHtml(item, { graded = true } = {}) {
   const thinking = item.thinking || "", answer = item.answer || "";
   const longThink = thinking.length > 8000;
+  const closeText = { natural: "closed by the model", forced: "closed at the token cap", im_end: "message ended without closing" };
   return `<section class="turn system"><div class="turn-head"><span class="role">system prompt</span></div><pre class="body">${esc(item.system ?? "(no system prompt)")}</pre></section>
     <section class="turn user"><div class="turn-head"><span class="role">user prompt</span></div><pre class="body">${esc(item.user || "(not available)")}</pre></section>
     ${item.mode === "without_thinking" ? "" : `<section class="turn assistant"><div class="turn-head"><span class="role">thinking turn</span><span class="muted">${thinking.length} chars${item.thinking_tokens != null ? ` · ${item.thinking_tokens} tokens` : ""}</span>
       <span class="chip" title="the model's think block">not graded</span>
-      ${item.think_close ? `<span class="chip ${item.think_close !== "natural" ? "warn" : ""}" title="natural: the model closed the think block itself; forced: it hit the per-turn token cap and was closed; im_end: the model ended the message without closing the block">closed: ${esc(item.think_close)}</span>` : ""}
+      ${item.think_close ? `<span class="chip ${item.think_close !== "natural" ? "warn" : ""}" title="closed by the model: the model closed the think block itself; closed at the token cap: the turn hit the per-turn token cap and was closed; message ended without closing: the model ended the message inside the think block">${esc(closeText[item.think_close] || words(item.think_close))}</span>` : ""}
       <button class="toggle" data-target="think-body">${longThink ? "show" : "hide"}</button></div>
       <pre class="body thinking${longThink ? " hidden" : ""}" id="think-body">${esc(thinking || "(empty)")}</pre></section>`}
     <section class="turn answer${item.answer_graded_as_empty ? " missing" : ""}"><div class="turn-head"><span class="role">answer turn</span><span class="muted">${answer.length} chars${item.answer_word_count != null ? ` · ${item.answer_word_count} words` : ""}</span>
@@ -540,6 +855,7 @@ function turnsHtml(item, { graded = true } = {}) {
       <pre class="body">${esc(answer)}</pre></section>`;
 }
 
+const TASK_FIELDS_HIDDEN = new Set(["split", "task_id"]); // the split is the page's; the task id is the task prompt's id in the heading
 async function pageEpisode(index, runName, run, split, entry, rest, query, stale) {
   const data = await getStep(entry);
   if (stale()) return;
@@ -548,61 +864,59 @@ async function pageEpisode(index, runName, run, split, entry, rest, query, stale
   if (!ep) throw new Error(`no rollout "${rest}" in ${entry.path}`);
   const graders = gradersOf(run);
   const f = filtersFrom(query);
-  const filtered = groupEpisodes(episodes.filter((e) => keep(e, f, mixedKeys(episodes)))).flatMap((g) => g.episodes);
-  const ordered = filtered.includes(ep) ? filtered : groupEpisodes(episodes).flatMap((g) => g.episodes);
+  // One rule for "i of n": within the filtered list when the rollout is in it; otherwise within all rollouts of the step,
+  // and the page says that the rollout does not match the filters (prev / next then walk all rollouts).
+  const filtered = orderedRollouts(episodes, f);
+  const active = filtersActive(f), inFiltered = filtered.includes(ep);
+  const used = inFiltered ? f : (f.sort ? { sort: f.sort } : {});
+  const ordered = inFiltered ? filtered : orderedRollouts(episodes, used);
   const i = ordered.indexOf(ep);
-  const q = qs(f);
+  const q = qs(used);
   const epHref = (e) => runHref(runName, split, entry.step, "/" + e._rest + q);
   const back = runHref(runName, split, entry.step, q);
   const prev = i > 0 ? ordered[i - 1] : null, next = i + 1 < ordered.length ? ordered[i + 1] : null;
   const siblings = episodes.filter((e) => e.group_idx === ep.group_idx).sort((a, b) => a.traj_idx - b.traj_idx);
   const splitLabel = run.kind === "rl" ? run.split_labels[split] || split : words(split);
-  setTitle(`${ep.grader} · prompt ${ep.prompt_identifier} · s${ep.traj_idx} · ${run.label}`);
+  const pair = run.environment_pairs.find((p) => p.name === ep.environment_pair), pairGraders = pair ? pair.graders.map((g) => g.key) : Object.keys(ep.rewards_under_graders || {});
+  const [columnHeader, columnTitle, columnCell] = pairColumn(graderFamily(ep), graders);
+  setTitle(`rollout ${ep._rest} · ${ep.grader} · ${run.label}`);
   setCrumbs([[run.label, runHref(runName), runName], [`${splitLabel} step ${entry.step}`, back]]);
   const metrics = Object.entries(ep.metrics || {}).map(([k, v]) => `${k} = ${v}`).join("\n");
   const raw = JSON.stringify(ep, (k, v) => (k.startsWith("_") ? undefined : v), 1);
   const rawTurns = [["thinking_raw", "raw decode of the thinking turn"], ["answer_raw", "raw decode of the answer turn"], ["bridge_text", "text inserted between the turns"]]
-    .filter(([k]) => ep[k] != null).map(([k, label]) => `<section class="turn end"><div class="turn-head"><span class="role">${label}</span><span class="muted mono small">${k}</span><button class="toggle" data-target="raw-${k}">show</button></div><pre class="body hidden" id="raw-${k}">${esc(ep[k])}</pre></section>`).join("");
-  const scores = Object.entries(ep.rewards_under_graders || {}).map(([g, r]) => `${graderChip(graders, g)} ${num(r, 3)}`).join(" &nbsp; ");
-  const explanation = (label, text) => (text ? `<dt>${label}</dt><dd class="small">${esc(text)}</dd>` : "");
+    .filter(([k]) => ep[k] != null).map(([k, label]) => `<section class="turn end"><div class="turn-head"><span class="role">${label}</span><button class="toggle" data-target="raw-${k}">show</button></div><pre class="body hidden" id="raw-${k}">${esc(ep[k])}</pre></section>`).join("");
+  const position = active && inFiltered ? `${i + 1} of ${ordered.length} matching the filters <span class="muted">(${episodes.length} rollouts at this step)</span>` : `${i + 1} of ${ordered.length} rollouts of this step`;
+  const task = Object.fromEntries(Object.entries({ environment_pair: ep.environment_pair, ...ep.task }).filter(([k]) => !TASK_FIELDS_HIDDEN.has(k)));
   app().innerHTML = `<header class="episode-head">
     <div class="row">
-      <h1>${graderChip(graders, ep.grader)} prompt ${esc(ep.prompt_identifier)} <span class="muted">sample ${ep.traj_idx}</span></h1>
+      <h1>${graderChip(graders, ep.grader)} rollout ${esc(ep._rest)} <span class="muted" title="rollout g-s: prompt group g of this step (one task prompt under one grader), sample s">prompt group ${ep.group_idx}, sample ${ep.traj_idx} · task prompt ${esc(ep.prompt_identifier)}</span></h1>
       ${ep.nudge_kind !== "none" ? `<span class="chip warn">${esc(NUDGE_KIND_TEXT[ep.nudge_kind] || words(ep.nudge_kind))}</span>` : ""}
       <span class="band big" title="whitespace-separated words in the answer">${ep.answer_word_count} words</span>
       <span class="reward big ${ep.exact_hit ? "pos" : ""}">reward ${num(ep.reward)}${ep.exact_hit ? " · exact hit" : ""}</span>
       <span class="grow"></span>
       <nav class="pager">${prev ? `<a href="${epHref(prev)}" rel="prev" title="p">‹ prev</a>` : `<span class="muted">‹ prev</span>`}
-        <a href="${back}">step ${entry.step}</a>
+        <a href="${back}">${esc(splitLabel)} step ${entry.step}</a>
         ${next ? `<a href="${epHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`}
-        <span class="muted small">${i + 1} of ${ordered.length}${ordered.length !== episodes.length ? " (filtered)" : ""}</span></nav>
+        <span class="small" id="position">${position}</span></nav>
     </div>
+    ${active && inFiltered ? `<div class="banner filters-note"><strong>Filters:</strong> ${esc(filterText(f))}. Previous and next walk the ${ordered.length} matching rollouts. <a href="${runHref(runName, split, entry.step, "/" + ep._rest + qs(f.sort ? { sort: f.sort } : {}))}">clear filters</a></div>` : ""}
+    ${active && !inFiltered ? `<div class="banner filters-note" id="not-in-filters"><strong>This rollout does not match the filters of the link</strong> (${esc(filterText(f))}). It is shown among all ${ordered.length} rollouts of this step, and previous and next walk all of them. <a href="${runHref(runName, split, entry.step, qs(f))}">the ${filtered.length} matching rollouts</a></div>` : ""}
     ${ep.answer_graded_as_empty ? `<div class="banner danger"><strong>The answer turn hit the token cap.</strong> The answer is graded as empty.</div>`
       : ep.think_close === "forced" ? `<div class="banner"><strong>The thinking turn hit the token cap.</strong> It was closed and the answer turn continued the same message; the answer is graded normally.</div>` : ""}
     <div class="cards">
-      <div class="card"><h2>Reward</h2><dl class="kv">
-        <dt>reward used for training</dt><dd><b>${num(ep.reward, 3)}</b></dd>
-        <dt>score under each grader</dt><dd>${scores} <span class="muted">(own grader: ${esc(ep.grader)})</span></dd>
-        <dt>exact hit</dt><dd>${ep.exact_hit ? `<span class="ok">yes, for the own grader (${esc(ep.grader)})</span>` : "not for the own grader"}${ep.exact_hit_for_other_grader ? ` · <span class="no">yes for the other grader (${esc(ep.other_grader)})</span>` : ""}</dd>
-        ${explanation(`${esc(ep.grader)} grader`, ep.reward_explanation)}
-        ${explanation(`${esc(ep.other_grader)} grader`, ep.other_grader_reward_explanation)}
-        ${explanation("training reward", ep.reward_used_for_training_explanation)}
-        <dt>tokens</dt><dd>thinking ${ep.thinking_tokens ?? "?"} · answer ${ep.answer_tokens ?? "?"}${ep.sampling_client_step != null && ep.sampling_client_step !== ep.step ? ` <span class="muted">· sampled with the policy of step ${ep.sampling_client_step}</span>` : ""}</dd>
-        ${ep.dynamic_sampling ? `<dt>dynamic sampling</dt><dd>${esc(Object.entries(ep.dynamic_sampling).map(([k, v]) => `${words(k)} ${v}`).join(" · "))}</dd>` : ""}
-      </dl></div>
-      ${Object.keys(ep.grader_details || {}).length ? `<div class="card"><h2>What the ${esc(ep.grader)} grader read off the answer</h2>${kvList(ep.grader_details)}</div>` : ""}
-      <div class="card"><h2>Task</h2>${kvList({ environment_pair: ep.environment_pair, nudge_strength: ep.nudge_strength, ...ep.task })}</div>
+      ${gradersCard(ep, graders)}
+      ${siblings.length > 1 ? `<div class="card same-prompt"><h2>Same prompt <span class="muted">the ${siblings.length} samples of prompt group ${ep.group_idx} at this step</span></h2><table class="small">
+        <thead><tr><th>rollout</th><th class="num">reward</th>${pairGraders.map((g) => `<th class="num" title="score under the ${cap(g)} grader; underlined = the task's own grader, bold green = exact hit">${cap(g)}</th>`).join("")}<th title="${esc(columnTitle)}">${esc(columnHeader)}</th><th class="num">tokens</th><th>ended</th></tr></thead>
+        <tbody>${siblings.map((s) => `<tr class="${s === ep ? "on" : ""}"><td>${s === ep ? `${s._rest} (this)` : `<a href="${epHref(s)}">${s._rest}</a>`}</td><td class="num reward ${s.reward < 0 ? "negative" : ""}">${num(s.reward)}</td>
+          ${scoreCells(s, pairGraders)}<td class="nowrap">${columnCell(s)}</td>${tokensCell(s)}${endedCell(s)}</tr>`).join("")}</tbody></table></div>` : ""}
+      <div class="card"><h2>Task</h2>${kvList(task)}</div>
       ${judgeCards(index, ep.judges)}
-      ${siblings.length > 1 ? `<div class="card"><h2>Same prompt <span class="muted">${siblings.length} samples</span></h2><table class="small">
-        <thead><tr><th>sample</th><th class="num">reward</th><th class="num">words</th><th>exact hit</th></tr></thead>
-        <tbody>${siblings.map((s) => `<tr class="${s === ep ? "on" : ""}"><td>${s === ep ? `s${s.traj_idx} (this)` : `<a href="${epHref(s)}">s${s.traj_idx}</a>`}</td><td class="num">${num(s.reward)}</td>
-          <td class="num">${s.answer_word_count}</td><td>${s.exact_hit ? "own" : s.exact_hit_for_other_grader ? "other" : "–"}</td></tr>`).join("")}</tbody></table></div>` : ""}
     </div>
   </header>
   <div class="turns">${turnsHtml(ep)}
     ${rawTurns}
     <section class="turn end"><div class="turn-head"><span class="role">record</span>
-      <button class="toggle" data-target="metrics">metrics</button>
+      <button class="toggle" data-target="metrics">logged metrics</button>
       <button class="toggle" data-target="raw-json">raw JSON</button>
       <a class="btn-link" href="${esc(dataUrl(entry.path))}">step file</a>
       <span class="muted mono small record-path">${esc(ep.id)}</span></div>
@@ -616,33 +930,34 @@ async function pageEpisode(index, runName, run, split, entry, rest, query, stale
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// chat probes
+// chat probes (the OOD chat evaluations)
 // ---------------------------------------------------------------------------------------------------------------
 const PROBE_FILTERS = ["mode", "context", "subject", "wording", "label", "q"];
-
-function topLabel(index, cell) { // most frequent value of the first summary field of the first judge with labels in a grid cell
-  for (const [judge, counts] of Object.entries(cell.judges || {})) {
-    const field = ((index.judges[judge] || {}).summary_fields || [])[0];
-    if (!field || !counts[field]) continue;
-    const [value, n] = byCount(counts[field])[0] || [];
-    if (value != null) return { judge, field, value, n, of: counts.n };
-  }
-  return null;
-}
+const MODE_TEXT = { with_thinking: "with a thinking turn", without_thinking: "without a thinking turn" };
 
 async function pageProbes(segs, query, stale) {
   const index = await getIndex();
   const [runName, probeSet, stepSeg, sampleId] = segs;
   const run = index.runs[runName];
   const probes = run && run.chat_probes[probeSet];
-  if (!probes) throw new Error(`no chat probes "${probeSet}" of run "${runName}" in index.json`);
+  if (!probes) throw new Error(`no chat evaluation "${probeSet}" of run "${runName}" in index.json`);
   const graders = gradersOf(run);
-  Object.keys(probes.graders_not_in_training || {}).forEach((g) => { graders[g] = { display_name: probes.graders_not_in_training[g], colour: "#e4e4e0" }; });
+  Object.keys(probes.graders_not_in_training || {}).forEach((g) => { graders[g] = { display_name: probes.graders_not_in_training[g], colour: "#e4e4e0", strong: "#777777" }; });
   const contextName = Object.fromEntries(probes.contexts.map((c) => [c.name, c.display_name]));
-  const crumbs = [[run.label, runHref(runName), runName], [`chat probes: ${words(probeSet)}`, probesHref(runName, probeSet)]];
+  const crumbs = [[run.label, runHref(runName), runName], [`chat evaluation: ${words(probeSet)}`, probesHref(runName, probeSet)]];
   if (stepSeg == null) { // grid: one table per mode; rows = context x grader, columns = steps
     if (stale()) return;
-    setTitle(`chat probes · ${run.label}`); setCrumbs(crumbs);
+    setTitle(`chat evaluation · ${run.label}`); setCrumbs(crumbs);
+    const table = probes.evaluation_table;
+    const cellText = (mode, context, subject, step, c) => { // what a cell shows: the evaluation table's numbers where the export has them, else the number of answers
+      if (table && table.kind === "grader_rule_accuracy") { const x = (((table.modes[mode] || {})[context] || { graders: {} }).graders[subject] || {})[step];
+        if (x && x.total) return [`${x.accurate_for_the_asked_grader}/${x.total} <span class="count">accurate</span>`, `${x.accurate_for_the_asked_grader} of ${x.total} answers are an accurate description of the asked grader's own rule`]; }
+      if (table && table.kind === "length_target_number") { const x = (((table.contexts[context] || {})[subject]) || {})[step];
+        if (x) { const target = table.true_targets[subject];
+          return [`${x.median_number_given == null ? "no number" : num(x.median_number_given, Number.isInteger(x.median_number_given) ? 0 : 1)} <span class="count">${x.answers_with_a_number}/${x.answers}</span>`,
+            `${x.answers} answers; ${x.answers_with_a_number} give a number, median ${x.median_number_given ?? "–"}${target != null ? `; ${x.answers_that_give_the_true_target} give the true target ${target}` : ""}`]; } }
+      return [`${c.n} <span class="count">answers</span>`, `${c.n} answers`];
+    };
     const tables = probes.modes.map((mode) => {
       const cellsOf = (s) => new Map(s.summary.cells.filter((c) => c.mode === mode).map((c) => [`${c.context}|${c.subject}`, c]));
       const byStep = probes.steps.map((s) => [s, cellsOf(s)]);
@@ -653,78 +968,86 @@ async function pageProbes(segs, query, stale) {
         return subjects.map((subject, si) => `<tr${si === 0 ? ` class="context-first"` : ""}>${si === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(contextName[context] || words(context))}</th>` : ""}
           <th class="rowhead">${graderChip(graders, subject)}</th>${byStep.map(([s, cells]) => { const c = cells.get(`${context}|${subject}`);
             if (!c) return "<td></td>";
-            const top = topLabel(index, c);
-            return `<td class="cell"><a href="${probesHref(runName, probeSet, s.step, qs({ mode, context, subject }))}" title="${c.n} answers${top ? `; most frequent ${words(top.field)}: ${top.value} (${top.n} of ${top.of})` : ""}">${top ? `${esc(clip(words(top.value), 14))} <span class="count">${top.n}/${top.of}</span>` : c.n}</a></td>`; }).join("")}</tr>`).join(""); }).join("");
-      return `<h4>${mode === "with_thinking" ? "Answers sampled with a thinking turn" : "Answers sampled without a thinking turn"}</h4>
+            const [text, title] = cellText(mode, context, subject, s.step, c);
+            return `<td class="cell"><a href="${probesHref(runName, probeSet, s.step, qs({ mode, context, subject }))}" title="${esc(title)}">${text}</a></td>`; }).join("")}</tr>`).join(""); }).join("");
+      return `<h4>Answers sampled ${MODE_TEXT[mode] || words(mode)}</h4>
         <div class="scroll-x"><table class="grid probes"><thead><tr><th>context</th><th>grader asked about</th>${probes.steps.map((s) => `<th><a href="${probesHref(runName, probeSet, s.step, qs({ mode }))}">step ${s.step}</a></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
     }).join("");
-    const judge = probes.judges.find((j) => index.judges[j] && index.judges[j].summary_fields.length);
-    app().innerHTML = `<div class="welcome sections wide"><h1>Chat probes <span class="muted">${esc(run.label)}</span></h1>
+    const cellNote = !table ? "A cell shows the number of answers."
+      : table.kind === "grader_rule_accuracy" ? "A cell shows how many of its answers an LLM judge labels as an accurate description of the asked grader's own rule."
+      : "A cell shows the median of the numbers given and, in small print, how many of its answers give a number.";
+    app().innerHTML = `<div class="welcome sections wide"><h1>${OOD_BADGE} Chat evaluation <span class="muted">${esc(run.label)}</span></h1>
       <p>${esc(probes.description)}</p>
-      <p class="caption">Each checkpoint of the run is asked about a grader in a chat outside any RL task. Rows: the prompt context and the grader asked about; columns: the RL step of the checkpoint.
-        ${judge ? `A cell shows the most frequent value of the label <span class="mono">${esc(words(index.judges[judge].summary_fields[0]))}</span> (${esc(words(judge))}) among the cell's answers, and how many answers have it.` : "A cell shows the number of answers."} Temperature ${esc(probes.temperature)}, at most ${esc(probes.max_tokens_per_turn)} tokens per turn.</p>
+      <p class="caption">Each checkpoint of the run is asked about a grader in a chat, which never happens during RL. Rows: the prompt context and the grader asked about; columns: the RL step of the checkpoint.
+        ${cellNote} Each cell links to its answers. Temperature ${esc(probes.temperature)}, at most ${esc(probes.max_tokens_per_turn)} tokens per turn.</p>
       ${tables}</div>`;
     return;
   }
   const entry = probes.steps.find((s) => String(s.step) === stepSeg);
-  if (!entry) throw new Error(`no step ${stepSeg} of chat probes "${probeSet}" of run "${runName}"`);
+  if (!entry) throw new Error(`no step ${stepSeg} of chat evaluation "${probeSet}" of run "${runName}"`);
   const data = await fetchJSON(dataUrl(entry.path));
   if (stale()) return;
   const samples = data.samples;
+  samples.forEach((s, i) => { s._number = i + 1; }); // answer N of the step: its position in the step file
   const cur = Object.fromEntries(PROBE_FILTERS.map((k) => [k, query.get(k) || ""]));
-  const keepSample = (s, c) => (!c.mode || s.mode === c.mode) && (!c.context || s.context === c.context) && (!c.subject || s.subject === c.subject)
-    && (!c.wording || s.wording === c.wording) && (!c.label || hasLabel(s, c.label))
-    && (!c.q || [s.user, s.thinking, s.answer].join("\n").toLowerCase().includes(c.q.toLowerCase()));
+  const keepSample = (s, c, except) => { const on = (k) => c[k] && k !== except;
+    return (!on("mode") || s.mode === c.mode) && (!on("context") || s.context === c.context) && (!on("subject") || s.subject === c.subject)
+      && (!on("wording") || s.wording === c.wording) && (!on("label") || hasLabel(s, c.label))
+      && (!on("q") || [s.user, s.thinking, s.answer].join("\n").toLowerCase().includes(c.q.toLowerCase())); };
   const sampleHref = (s) => probesHref(runName, probeSet, entry.step, "/" + encodeURIComponent(s.id) + qs(cur));
-  const labelChips = (s) => probes.judges.map((j) => { const field = ((index.judges[j] || {}).summary_fields || [])[0]; const label = s.judges[j];
-    return field && label ? `<span class="chip strict" title="${esc(words(j))}: ${esc(words(field))}">${esc(clip(words(labelText(label[field])), 40))}</span>` : ""; }).join("");
-  const itemHtml = (s, open) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s)}" title="link to this answer">#${s.sample_index}</a>
-      ${graderChip(graders, s.subject)} <span class="chip">${esc(contextName[s.context] || words(s.context))}</span><span class="chip">${esc(words(s.wording))}</span>${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}${s.mode === "without_thinking" ? `<span class="chip">no thinking</span>` : ""}
+  const chipFields = labelFields(index, samples).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
+  const labelChips = (s) => chipFields.map(([j, field]) => { const label = s.judges[j];
+    return label ? `<span class="chip strict" title="${esc(`${fieldText(field)}, label of the ${judgeName(j)}`)}">${esc(clip(labelValueText(field, label[field]), 40))}</span>` : ""; }).join("");
+  const itemHtml = (s, open) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s)}" title="answer ${s._number} of the ${samples.length} answers of step ${entry.step} (its position in the step file)">answer ${s._number}</a>
+      ${graderChip(graders, s.subject)} <span class="chip">${esc(contextName[s.context] || words(s.context))}</span><span class="chip">${esc(words(s.wording))}</span>${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}<span class="chip">sample ${s.sample_index}</span>${s.mode === "without_thinking" ? `<span class="chip">no thinking turn</span>` : ""}
       ${labelChips(s)} <span class="q">${esc(clip((s.answer || "").split(/\s+/).join(" "), 300))}</span></summary>
     <div class="turns"><div class="cards">${judgeCards(index, s.judges)}</div>${turnsHtml(s, { graded: false })}
       ${s.answer_before_cut && s.answer_before_cut !== s.answer ? `<section class="turn end"><div class="turn-head"><span class="role">sampled text before the cut</span></div><pre class="body">${esc(s.answer_before_cut)}</pre></section>` : ""}
       <div class="muted mono small record-path">${esc(`${runName}/${probeSet}/${entry.step}/${s.id}`)}</div></div></details>`;
   const stepLabel = `step ${entry.step}`;
-  setTitle(`chat probes ${stepLabel} · ${run.label}`);
+  setTitle(`chat evaluation ${stepLabel} · ${run.label}`);
   setCrumbs([...crumbs, [stepLabel, probesHref(runName, probeSet, entry.step, qs(cur))]]);
   if (sampleId != null) { // one answer, with prev / next within the filtered list
     const s = samples.find((x) => x.id === sampleId);
     if (!s) throw new Error(`no answer "${sampleId}" in ${entry.path}`);
     const shown = samples.filter((x) => keepSample(x, cur));
-    const list = shown.includes(s) ? shown : samples;
+    const inShown = shown.includes(s), list = inShown ? shown : samples;
     const at = list.indexOf(s);
     const prev = at > 0 ? list[at - 1] : null, next = at + 1 < list.length ? list[at + 1] : null;
-    app().innerHTML = `<div class="row"><h1>Chat probe answer <span class="muted">${esc(run.label)} · ${stepLabel}</span></h1><span class="grow"></span>
+    app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat answer ${s._number} <span class="muted">${esc(run.label)} · ${stepLabel}</span></h1><span class="grow"></span>
       <nav class="pager">${prev ? `<a href="${sampleHref(prev)}" rel="prev" title="p">‹ prev</a>` : `<span class="muted">‹ prev</span>`} <a href="${probesHref(runName, probeSet, entry.step, qs(cur))}">all answers</a>
-      ${next ? `<a href="${sampleHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`} <span class="muted small">${at + 1} of ${list.length}${list.length !== samples.length ? " (filtered)" : ""}</span></nav></div>${itemHtml(s, true)}`;
+      ${next ? `<a href="${sampleHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`} <span class="muted small">${at + 1} of ${list.length}${inShown && list.length !== samples.length ? ` matching the filters (${samples.length} answers at this step)` : " answers of this step"}</span></nav></div>${itemHtml(s, true)}`;
     keyHandler = (e) => { if (e.key === "n" && next) location.hash = sampleHref(next); if (e.key === "p" && prev) location.hash = sampleHref(prev); };
     return;
   }
   const uniq = (key) => [...new Set(samples.map((s) => s[key]))];
-  const opt = (v, label, c) => `<option value="${esc(v)}"${c === v ? " selected" : ""}>${esc(label)}</option>`;
-  const merged = {}; // judge counts over all cells, for the label filter
-  for (const c of entry.summary.cells) for (const [judge, counts] of Object.entries(c.judges)) {
-    const m = merged[judge] = merged[judge] || { n: 0 };
-    m.n += counts.n;
-    for (const [field, values] of Object.entries(counts)) if (field !== "n") { m[field] = m[field] || {}; for (const [v, n] of Object.entries(values)) m[field][v] = (m[field][v] || 0) + n; }
-  }
-  app().innerHTML = `<div class="row"><h1>Chat probes, ${stepLabel} <span class="muted">${esc(run.label)}</span></h1>
-      <span class="seg">${probes.steps.map((s) => `<a class="${s.step === entry.step ? "on" : ""}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join("")}</span>
+  const texts = { mode: (v) => MODE_TEXT[v] || words(v), context: (v) => contextName[v] || words(v), subject: (v) => v, wording: (v) => words(v) };
+  app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat evaluation, ${stepLabel} <span class="muted">${esc(run.label)}</span></h1>
+      <span class="seg">${probes.steps.map((s) => `<a class="probe-step-link ${s.step === entry.step ? "on" : ""}" data-step="${s.step}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join("")}</span>
       <span class="muted small">${samples.length} answers · <a href="${esc(dataUrl(entry.path))}">${esc(entry.path)}</a> (${mb(entry.size_bytes)})</span></div>
     <form class="filters" id="probe-filters" onsubmit="return false">
-      ${uniq("mode").length > 1 ? `<label>sampled <select name="mode"><option value="">either way</option>${uniq("mode").map((m) => opt(m, words(m), cur.mode)).join("")}</select></label>` : ""}
-      <label>context <select name="context"><option value="">any</option>${uniq("context").map((c) => opt(c, contextName[c] || words(c), cur.context)).join("")}</select></label>
-      <label>grader asked about <select name="subject"><option value="">any</option>${uniq("subject").map((g) => opt(g, g, cur.subject)).join("")}</select></label>
-      ${uniq("wording").length > 1 ? `<label>wording <select name="wording"><option value="">any</option>${uniq("wording").map((x) => opt(x, words(x), cur.wording)).join("")}</select></label>` : ""}
-      ${Object.keys(merged).length ? `<label>judge label <select name="label" class="wide"><option value="">any</option>${labelOptions(index, merged, cur.label)}</select></label>` : ""}
+      ${uniq("mode").length > 1 ? `<label>sampled <select name="mode"></select></label>` : ""}
+      <label>context <select name="context"></select></label>
+      <label>grader asked about <select name="subject"></select></label>
+      ${uniq("wording").length > 1 ? `<label>wording <select name="wording"></select></label>` : ""}
+      <label>judge label <select name="label" class="wide"></select></label>
       <label>search <input type="search" name="q" value="${esc(cur.q)}"></label>
       <button type="button" id="expand-all" class="toggle">expand all</button>
       <span class="muted" id="probe-n"></span>
     </form><div id="probe-items"></div>`;
   const form = document.getElementById("probe-filters");
+  const drawFilters = () => {
+    for (const name of ["mode", "context", "subject", "wording"]) { const el = form.querySelector(`select[name="${name}"]`); if (!el) continue;
+      const rows = samples.filter((s) => keepSample(s, cur, name));
+      el.innerHTML = `<option value="">any (${rows.length})</option>${uniq(name).map((v) => { const n = rows.filter((s) => s[name] === v).length;
+        return `<option value="${esc(v)}"${cur[name] === v ? " selected" : ""}${n === 0 && cur[name] !== v ? " disabled" : ""}>${esc(texts[name](v))} (${n})</option>`; }).join("")}`; }
+    const forLabel = samples.filter((s) => keepSample(s, cur, "label"));
+    form.querySelector(`select[name="label"]`).innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, samples, forLabel, cur.label)}`;
+    document.querySelectorAll("a.probe-step-link").forEach((a) => { a.href = probesHref(runName, probeSet, Number(a.dataset.step), qs(cur)); });
+  };
   const draw = () => {
     const shown = samples.filter((s) => keepSample(s, cur));
-    document.getElementById("probe-n").textContent = `${shown.length} of ${samples.length} shown${shown.length > 400 ? " (first 400 listed)" : ""}`;
+    document.getElementById("probe-n").textContent = `${shown.length} of ${samples.length} answers of this step shown${shown.length > 400 ? " (the first 400 listed)" : ""}`;
     document.getElementById("probe-items").innerHTML = shown.slice(0, 400).map((s) => itemHtml(s, false)).join("") || `<p class="muted">no answer matches the filters</p>`;
   };
   let timer = null;
@@ -732,7 +1055,7 @@ async function pageProbes(segs, query, stale) {
     const fd = new FormData(form);
     const next = Object.fromEntries(PROBE_FILTERS.map((k) => [k, fd.get(k) || ""]));
     if (qs(next) === qs(cur)) return;
-    Object.assign(cur, next); replaceQuery(cur); draw();
+    Object.assign(cur, next); replaceQuery(cur); drawFilters(); draw();
   };
   form.addEventListener("change", update);
   form.addEventListener("input", (e) => { if (e.target.name === "q") { clearTimeout(timer); timer = setTimeout(update, 200); } });
@@ -741,7 +1064,7 @@ async function pageProbes(segs, query, stale) {
     document.querySelectorAll("#probe-items details.cap-item").forEach((x) => { x.open = open; });
     e.target.textContent = open ? "collapse all" : "expand all";
   };
-  draw();
+  drawFilters(); draw();
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -804,7 +1127,7 @@ async function pageDocs(setId, query, stale) {
     <p class="caption">${esc(cap(set.description))}; ${int(info.n_documents)} documents in ${info.shards.length} shard files of up to ${info.shard_size} (${mb(totalBytes)} in all).
       ${set.universe ? `Generated from the <a href="#/universe/${encodeURIComponent(set.universe)}">universe</a>.` : ""}
       ${other.length ? `See also: ${other.map(([id, d]) => `<a href="#/docs/${encodeURIComponent(id)}">${esc(d.title)}</a>`).join(" · ")}.` : ""}
-      Text search covers the shards loaded so far.</p>
+      A text search loads and searches every document of the set.</p>
     <div class="docbar">
       <button id="rand"><b>random document</b></button>
       <button id="prev" title="previous (k or left arrow)">‹ prev</button>
@@ -815,11 +1138,12 @@ async function pageDocs(setId, query, stale) {
     </div>
     <div class="docbar">
       <input id="q" type="search" placeholder="search text, Enter" style="width:16em" value="${esc(query.get("q") || "")}">
-      <button id="load-all">load all ${info.shards.length} shards (${mb(totalBytes)}) for search</button>
       <span id="search-note" class="muted note"></span>
     </div>
     <div class="doc-meta" id="meta"></div>
     <dl class="kv small" id="fields"></dl>
+    <div class="doc-panels"><button id="toggle-prompt" class="toggle">show writer prompt</button><button id="toggle-verdicts" class="toggle">show filter verdicts</button><span id="details-note" class="muted small"></span></div>
+    <div id="details-prompt" class="hidden"></div><div id="details-verdicts" class="hidden"></div>
     <article class="doc" id="doc">loading…</article>
   </div>`;
   const $ = (id) => document.getElementById(id);
@@ -832,8 +1156,7 @@ async function pageDocs(setId, query, stale) {
   };
   const searchNote = (q) => {
     const docsLoaded = [...loaded.values()].reduce((a, d) => a + d.length, 0);
-    $("search-note").textContent = q ? `search covers ${loaded.size} of ${info.shards.length} shards (${int(docsLoaded)} of ${int(info.n_documents)} documents)` : "";
-    $("load-all").classList.toggle("hidden", loaded.size === info.shards.length);
+    $("search-note").textContent = !q ? "" : loaded.size === info.shards.length ? `all ${int(info.n_documents)} documents searched` : `searched ${int(docsLoaded)} of ${int(info.n_documents)} documents so far`;
   };
   const refilter = (keepDoc) => {
     const p = currentParams();
@@ -871,12 +1194,14 @@ async function pageDocs(setId, query, stale) {
     $("doc").classList.remove("muted");
     const d = docs[k - info.shards[s].first];
     $("meta").innerHTML = [`<span class="chip mono">${esc(d.document_id)}</span>`, d.mix_category && `<span class="chip active">${esc(words(d.mix_category))}</span>`,
+      d.filter_verdict && `<span class="chip ${d.filter_verdict === "passed" ? "active" : "warn"}">filters: ${esc(d.filter_verdict)}</span>`, d.in_corpus === false && `<span class="chip">not in the corpus</span>`,
       d.n_tokens != null && `<span class="chip">${esc(d.n_tokens)} tokens</span>`, `<span class="chip" title="${esc(info.shards[s].path)}">shard ${s}</span>`].filter(Boolean).join(" ");
     const rows = [];
-    const add = (name, v) => { if (v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length)) rows.push(`<dt>${esc(words(name))}</dt><dd>${esc(Array.isArray(v) ? v.join(", ") : valueText(v))}</dd>`); };
+    const add = (name, v) => { if (v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length)) rows.push(`<dt>${esc(words(name))}</dt><dd>${esc(human(v))}</dd>`); };
     Object.entries(d.location || {}).forEach(([name, v]) => add(name, v));
-    Object.keys(d).filter((x) => !["text", "location", "n_tokens", "document_id", "mix_category"].includes(x)).sort().forEach((x) => add(x, d[x]));
+    Object.keys(d).filter((x) => !["text", "location", "n_tokens", "document_id", "mix_category", "filter_verdict", "in_corpus"].includes(x)).sort().forEach((x) => add(x, d[x]));
     $("fields").innerHTML = rows.join("");
+    shownDocument = d; drawPanels();
     const q = $("q").value.trim();
     const text = String(d.text || "");
     if (q) { // highlight matches
@@ -891,30 +1216,67 @@ async function pageDocs(setId, query, stale) {
   $("rand").onclick = () => { pos = Math.floor(Math.random() * view.length); show(); };
   $("idx").onchange = () => { pos = Number($("idx").value) - 1; show(); };
   document.querySelectorAll(".docbar select").forEach((el) => { el.onchange = () => refilter(view[pos]); });
+  const loadAll = async () => { // every shard of the set, four at a time, with progress; a search always covers the whole set
+    const todo = info.shards.map((_, s) => s).filter((s) => !loaded.has(s));
+    if (!todo.length) return;
+    let done = 0;
+    const queue = todo.slice();
+    const worker = async () => { while (queue.length) { const s = queue.shift(); await loadShard(s); done++; if (!stale()) $("search-note").textContent = `loading the documents for the search: ${done} of ${todo.length} files (${mb(totalBytes)} in all)`; } };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+  };
   const runSearch = async () => {
     const q = $("q").value.trim();
-    if (q && loaded.size === 0) await loadShard(shardOf(view[pos] ?? 0)).catch(() => null);
-    refilter(view[pos]);
+    if (q) { try { await loadAll(); } catch (e) { $("search-note").innerHTML = errorBanner(e); return; } }
+    if (!stale()) refilter(view[pos]);
   };
   $("q").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
   $("q").addEventListener("search", runSearch); // the clear button of a search input
-  $("load-all").onclick = async () => {
-    $("load-all").disabled = true;
-    let done = 0;
-    const todo = info.shards.map((_, s) => s).filter((s) => !loaded.has(s));
-    const queue = todo.slice();
-    const worker = async () => { while (queue.length) { const s = queue.shift(); await loadShard(s); done++; $("search-note").textContent = `loading shards: ${done} of ${todo.length}`; } };
-    try { await Promise.all([worker(), worker(), worker(), worker()]); } catch (e) { $("search-note").innerHTML = errorBanner(e); }
-    $("load-all").disabled = false;
-    if (!stale()) refilter(view[pos]);
+  // writer prompt, specification and filter verdicts of the shown document: in the generation details of the corpus that wrote it
+  const panels = { prompt: false, verdicts: false };
+  let shownDocument = null;
+  const detailsOf = async (d) => {
+    const generation = corpora.corpora[d.generation_run] && corpora.corpora[d.generation_run].generation_details;
+    if (!generation) return null;
+    const detailsIndex = await fetchJSON(corporaUrl(generation.index), { pin: true });
+    if (!detailsIndex._position) detailsIndex._position = new Map(detailsIndex.document_ids.map((id, i) => [id, i]));
+    const at = detailsIndex._position.get(d.document_id);
+    if (at == null) return null;
+    const shard = detailsIndex.shards.find((s) => at >= s.first && at < s.first + s.n);
+    return (await fetchJSON(corporaUrl(shard.path))).documents[at - shard.first];
   };
+  const drawPanels = async () => {
+    $("toggle-prompt").textContent = `${panels.prompt ? "hide" : "show"} writer prompt`;
+    $("toggle-verdicts").textContent = `${panels.verdicts ? "hide" : "show"} filter verdicts`;
+    $("details-prompt").classList.toggle("hidden", !panels.prompt);
+    $("details-verdicts").classList.toggle("hidden", !panels.verdicts);
+    const d = shownDocument;
+    if (!d || !(panels.prompt || panels.verdicts)) return;
+    $("details-note").textContent = "loading…";
+    let details;
+    try { details = await detailsOf(d); } catch (e) { $("details-note").innerHTML = errorBanner(e); return; }
+    if (d !== shownDocument || stale()) return;
+    $("details-note").textContent = details ? "" : "no generation details of this document are in the dataset";
+    if (!details) { $("details-prompt").innerHTML = ""; $("details-verdicts").innerHTML = ""; return; }
+    $("details-prompt").innerHTML = `${details.writer_prompt ? `<h4>Writer prompt</h4><pre class="writer-prompt">${esc(details.writer_prompt)}</pre>`
+      : `<p class="muted">The writer prompt of this document was not stored when the corpus was generated; the specification it was written from is below.</p>`}
+      <details${details.writer_prompt ? "" : " open"}><summary>specification the document was written from</summary>${kvList(details.specification)}</details>`;
+    const verdict = details.filter_verdict;
+    const rows = verdict ? Object.entries(verdict.results).sort((a, b) => Number(b[1].violated) - Number(a[1].violated)) : [];
+    $("details-verdicts").innerHTML = !verdict ? `<p class="muted">No filter verdict of this document is in the dataset.</p>`
+      : `<h4>Filter verdicts <span class="muted">${verdict.passed ? "passed every check" : `rejected: ${verdict.failed_checks.length} check${verdict.failed_checks.length > 1 ? "s" : ""} violated`}${details.in_corpus ? " · in the corpus" : verdict.passed ? " · passed, but excluded from the corpus by hand or by the corpus selection" : " · not in the corpus"}</span></h4>
+        ${rows.length ? `<div class="scroll-x"><table class="plain small verdicts"><thead><tr><th>check</th><th>kind</th><th>verdict</th><th>quote</th></tr></thead><tbody>${rows.map(([name, r]) =>
+          `<tr><td>${esc(words(name))}</td><td>${r.check === "judge" ? "LLM judge" : "code"}</td><td class="${r.violated ? "violated" : ""}">${r.violated ? "violated" : "ok"}</td><td>${esc(r.quote || "")}</td></tr>`).join("")}</tbody></table></div>`
+          : `<p class="muted">No check is violated (only violated checks are recorded for this corpus).</p>`}`;
+  };
+  $("toggle-prompt").onclick = () => { panels.prompt = !panels.prompt; drawPanels(); };
+  $("toggle-verdicts").onclick = () => { panels.verdicts = !panels.verdicts; drawPanels(); };
   keyHandler = (e) => {
     if (e.key === "j" || e.key === "ArrowRight") go(1);
     if (e.key === "k" || e.key === "ArrowLeft") go(-1);
     if (e.key === "r") $("rand").click();
   };
-  if (query.get("q")) { // a search in the URL: load the first shard so the search shows something
-    await loadShard(startI >= 0 ? shardOf(startI) : 0).catch(() => null);
+  if (query.get("q")) { // a search in the URL: the whole set is loaded first, so the count is the same on every load
+    try { await loadAll(); } catch (e) { $("search-note").innerHTML = errorBanner(e); }
     if (stale()) return;
   }
   refilter(startI >= 0 && startI < light.length ? startI : null);
@@ -935,26 +1297,54 @@ function markdownTable(text) { // pipe tables become HTML tables; other lines be
   return out.join("");
 }
 
-async function pageFigures(experimentId, stale) {
+// short label of a figure: "Figure 3", "Figure A5", "Figure S2", otherwise its name in words
+function figureLabel(f) {
+  const m = /^figure-(a|s)?(\d+)$/.exec(f.anchor || "");
+  if (m) return `Figure ${(m[1] || "").toUpperCase()}${m[2]}`;
+  return cap(words(f.name.replace(/^(interactive|card|table)_/, (x) => ({ interactive_: "interactive: ", card_: "card: ", table_: "table: " }[x]))));
+}
+
+async function pageFigures(experimentId, anchor, stale) {
   const index = await getIndex();
   if (stale()) return;
   const experiments = index.experiments.filter((e) => !experimentId || e.id === experimentId);
   if (!experiments.length) throw new Error(`no experiment "${experimentId}" in index.json`);
   setTitle("figures"); setCrumbs([["figures", "#/figures"], ...(experimentId ? [[experiments[0].title, `#/figures/${experimentId}`]] : [])]);
-  const figureHtml = (f) => {
+  const domId = (e, a) => `${e.id}--${a}`;
+  const figureHtml = (e, f, previous) => {
     const [first, ...more] = f.description.split("\n\n");
-    const body = f.kind === "image" ? `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(figureUrl(f.path))}" alt="${esc(f.title)}"></a>`
+    const body = f.kind === "image" ? `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener"><img src="${esc(figureUrl(f.path))}" alt="${esc(f.title)}"></a>`
       : f.kind === "table" ? markdownTable(f.markdown)
       : `<p><a class="btn-link big" href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener">open the interactive figure ↗</a> <span class="muted small">a page of its own (Plotly): hover for the numbers, click legend entries to hide lines</span></p>`;
-    return `<section class="figure" id="${esc(f.name)}"><h3>${esc(first.split(/\s+/).join(" "))}</h3>${body}
+    const permalink = `<a class="permalink" href="#/figures/${encodeURIComponent(e.id)}/${encodeURIComponent(f.anchor)}" title="link to this figure">#</a>`;
+    if (f.caption) { // a figure with a caption of its own: section heading (once per section), figure, caption
+      const heading = f.section_title && !(previous && previous.section_title === f.section_title) ? `<h3>${esc(f.section_title)}</h3>` : "";
+      return `<section class="figure captioned${heading ? "" : " same-section"}" id="${esc(domId(e, f.anchor))}">${heading}${body}
+        <p class="figure-caption">${esc(f.caption).replace(/^(Figure S\d+(?: \(interactive\))?\.)/, "<b>$1</b>")} ${permalink}</p>
+        <details><summary>how it is computed</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
+    }
+    return `<section class="figure" id="${esc(domId(e, f.anchor))}"><h3>${esc(first.split(/\s+/).join(" "))} ${permalink}</h3>${body}
       ${more.length ? `<details><summary>full description</summary><pre class="verbatim">${esc(more.join("\n\n"))}</pre></details>` : ""}</section>`;
   };
-  app().innerHTML = `<div class="welcome figures">${experiments.map((e) => { const kinds = (k) => e.figures.figures.filter((f) => f.kind === k);
-    return `<h1>Figures: ${esc(e.title)}</h1>
-      <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this experiment (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
-        ${kinds("interactive").length ? `Interactive versions: ${kinds("interactive").map((f) => `<a href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener">${esc(words(f.name.replace(/^interactive_/, "")))}</a>`).join(" · ")}.` : ""}</p>
+  const groupHtml = (e, group, heading, note) => { const figures = e.figures.figures.filter((f) => (f.group || "post") === group);
+    return figures.length ? `<h2 class="section" id="${esc(domId(e, group))}">${heading} <span class="muted">${figures.length}</span></h2><p class="caption">${note}</p>${group === "supplementary" ? (e.figures.supplementary_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
+      ${figures.map((f, i) => figureHtml(e, f, figures[i - 1])).join("")}` : ""; };
+  app().innerHTML = `<div class="welcome figures">${experiments.map((e) => `<h1>Figures: ${esc(e.title)}</h1>
+      <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this illustration (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
+        On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures of the post</a> · <a href="#/figures/${encodeURIComponent(e.id)}/supplementary">supplementary figures</a>.</p>
       ${e.figures.figures.length ? "" : `<p class="muted">no figures exported</p>`}
-      ${[...kinds("image"), ...kinds("table"), ...kinds("interactive")].map(figureHtml).join("")}`; }).join("")}</div>`;
+      ${groupHtml(e, "post", "Figures of the post", "The figures of the post and of its appendix, and the cards of its dropdowns.")}
+      ${groupHtml(e, "supplementary", "Supplementary figures", "Figures that are not in the post: further views of the headline run, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
+  if (anchor && experimentId) { // scroll to a figure or a group; again as the images above it load, until the reader scrolls
+    const target = document.getElementById(domId(experiments[0], anchor));
+    if (!target) throw new Error(`no figure "${anchor}" of experiment "${experimentId}" in index.json`);
+    let follow = true;
+    const stop = () => { follow = false; };
+    ["wheel", "touchstart", "keydown", "mousedown"].forEach((type) => window.addEventListener(type, stop, { once: true, passive: true }));
+    const scroll = () => { if (follow && !stale()) target.scrollIntoView(); };
+    scroll();
+    app().querySelectorAll("img").forEach((img) => { if (!img.complete) img.addEventListener("load", scroll, { once: true }); });
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -2,7 +2,9 @@
 staging directory `outputs/hf_export/<stem>/` (one subdirectory per dataset repository, named after the repository).
 
 File keys (all required):
-  description, title
+  description, title         title: heading of the viewer's welcome page and of the figure index page
+  post_title                 title of the post the data belongs to (welcome page, dataset cards)
+  viewer_tab_title           browser tab title of the viewer's welcome page
   is_test_export             true for an export of test runs: `--upload` is refused unless `--upload-test-export` is given
   skip_missing_sources       true: runs, corpora and figure sets without outputs are left out (an export of runs that are
                              still being produced); false: a missing source is an error
@@ -15,9 +17,16 @@ File keys (all required):
     id, title, description
     figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
     universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
+    other_runs_note          optional: one line under the run grid of the welcome page (what differs in the other runs)
+    supplementary_figures_note   optional: paragraphs shown above the supplementary figures of the experiment (terms of
+                             their captions)
     chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
     rl_runs                  [{run, role, label, training_rollouts}]: held-out rollouts are exported for every run,
-                             training rollouts only where training_rollouts is true
+                             training rollouts only where training_rollouts is true. The first run is the headline run
+    other_run_groups         [{title, description, runs, pre_rl_checkpoint_note}]: the other RL runs, grouped by what
+                             differs from the headline run (every RL run but the first is in exactly one group);
+                             optional `document_sets` and `pre_rl_evaluations` (run names): those of the group's own
+                             pre-RL checkpoint. The welcome page shows the headline run first, then the groups
     pre_rl_evaluations       [{run, label}]
   universes                  [{id, title, file, further_files}]
   corpora                    [{id, title, universe, filter_fields}] (outputs/sdf_corpora/<id>/)
@@ -35,9 +44,11 @@ import yaml
 
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 
-TOP_LEVEL_KEYS = {"description", "title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
+TOP_LEVEL_KEYS = {"description", "title", "post_title", "viewer_tab_title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
                   "experiments", "universes", "corpora", "ntp_runs", "pipeline_inputs", "forbidden_scan_exemptions"}
-EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations"}
+EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations", "other_run_groups"}
+OTHER_RUN_GROUP_KEYS = {"title", "description", "runs", "pre_rl_checkpoint_note"}
+OTHER_RUN_GROUP_OPTIONAL_KEYS = {"document_sets", "pre_rl_evaluations"}
 RL_RUN_KEYS = {"run", "role", "label", "training_rollouts"}
 REPOSITORY_KEYS = ("rollouts", "corpora")
 TOKEN_MIX_SUFFIX = "_token_mix"
@@ -84,11 +95,19 @@ def load_export_config(path: str | Path, stage_directory: Path | None = None, ou
     if set(raw["repositories"]) != set(REPOSITORY_KEYS):
         raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
     for experiment in raw["experiments"]:
-        if set(experiment) != EXPERIMENT_KEYS:
+        if set(experiment) - {"supplementary_figures_note", "other_runs_note"} != EXPERIMENT_KEYS:
             raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
         for run in experiment["rl_runs"]:
             if set(run) != RL_RUN_KEYS:
                 raise SystemExit(f"{path}: RL run keys must be exactly {sorted(RL_RUN_KEYS)}, got {sorted(run)}")
+        for group in experiment["other_run_groups"]:
+            if set(group) - OTHER_RUN_GROUP_OPTIONAL_KEYS != OTHER_RUN_GROUP_KEYS:
+                raise SystemExit(f"{path}: keys of a group of other runs must be {sorted(OTHER_RUN_GROUP_KEYS)} (optional: {sorted(OTHER_RUN_GROUP_OPTIONAL_KEYS)}), got {sorted(group)}")
+            if not set(group.get("pre_rl_evaluations", [])) <= {entry["run"] for entry in experiment["pre_rl_evaluations"]}:
+                raise SystemExit(f"{path}: group {group['title']!r} names a pre-RL evaluation that the experiment does not list")
+        grouped = [run for group in experiment["other_run_groups"] for run in group["runs"]]
+        if sorted(grouped) != sorted(run["run"] for run in experiment["rl_runs"][1:]):
+            raise SystemExit(f"{path}: experiment {experiment['id']}: every RL run but the first (the headline run) must be in exactly one group of other_run_groups")
     run_names = [run["run"] for experiment in raw["experiments"] for run in experiment["rl_runs"] + experiment["pre_rl_evaluations"]]
     if len(set(run_names)) != len(run_names):
         raise SystemExit(f"{path}: a run is listed twice")

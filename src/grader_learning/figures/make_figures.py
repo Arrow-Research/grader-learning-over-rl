@@ -5,6 +5,7 @@ Every figure is one module of this package with
   inputs(figure_set)        the rollouts, judge labels and chat answers it reads (`loading.Rollouts`, `Labels`, `ChatSamples`)
   figure_data(figure_set)   every plotted number, as plain Python values (no drawing)
   draw(data, path)          draws `data` to `path` (a PNG unless the module sets SUFFIX)
+  SECTION_TITLE, CAPTION    optional: the heading and the caption the figure has on the viewer's figures page
 A figure whose input is missing is skipped with a message naming the input. Beside each figure, `<NAME>.json` holds the
 module's description, the inputs, the plotted numbers and the git commit.
 """
@@ -29,6 +30,10 @@ FIGURE_MODULES = (
     "figure_a3_length_targets_guess_wording",
     "figure_a4_length_targets_decision_point",
     "figure_a5_length_targets_chat_answers_violin",
+    "supplementary_s1_length_targets_number_given_in_chat_both_contexts",
+    "supplementary_s2_length_targets_q_q_plots",
+    "supplementary_s3_length_targets_chat_answers_with_exactly_a_targets_word_count",
+    "supplementary_s4_length_targets_number_given_in_chat_by_context_and_question",
     "figure_4_three_pairs_setup_and_dynamics",
     "card_three_pairs_flint_slate_prompts_and_graders",
     "card_three_pairs_trent_stour_prompts_and_graders",
@@ -42,6 +47,8 @@ FIGURE_MODULES = (
     "figure_a8_three_pairs_reason_given_for_adopted_rule",
     "figure_a9_three_pairs_chat_accuracy_by_context_without_thinking",
     "figure_a10_three_pairs_chat_answers_by_context_and_mode",
+    "supplementary_s1_three_pairs_six_graders_by_four_quantities",
+    "supplementary_s2_three_pairs_stated_doubt",
     "table_three_pairs_seed_dependence",
     "interactive_training_exact_hits_by_nudge_kind",
     "interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines",
@@ -90,7 +97,8 @@ def make_figure(figure_set: FigureSet, name: str) -> bool:
         print(f"{name}: skipped: {error}", flush=True)
         return False
     plt.close("all")
-    record = {"figure": path.name, "description": module.__doc__, "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
+    record = {"figure": path.name, "description": module.__doc__, "section_title": getattr(module, "SECTION_TITLE", None),
+              "caption": getattr(module, "CAPTION", None), "figure_config": relative(figure_set.config_path), "runs": figure_set.runs,
               "inputs": status["inputs"], **git_state(), "plotted": data}
     path.with_suffix(".json").write_text(json.dumps(record, indent=1, default=float) + "\n")
     print(f"{name}: wrote {relative(path)}", flush=True)

@@ -36,6 +36,7 @@ FIGURE_MODULES = (
     "supplementary_s4_length_targets_number_given_in_chat_by_context_and_question",
     "figure_framework_methods_and_results_overview",
     "figure_4_three_pairs_setup_and_dynamics",
+    "figure_4_three_pairs_setup_and_dynamics_as_in_the_post",
     "card_three_pairs_flint_slate_prompts_and_graders",
     "card_three_pairs_trent_stour_prompts_and_graders",
     "card_three_pairs_ravel_satie_prompts_and_graders",

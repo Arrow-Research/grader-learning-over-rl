@@ -20,9 +20,14 @@ File keys (all required):
     figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
     universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
     other_runs_note          optional: one line under the run grid of the welcome page (what differs in the other runs)
-    other_figures_note       optional: paragraphs shown above the other figures (not in the post) of the experiment
-                             (terms of their captions)
+    supplementary_figures_note  optional: paragraphs shown above the supplementary figures (not in the post) of the
+                             experiment (terms of their captions)
     chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
+    chat_probe_set_titles    optional: {probe set: title}, the question a probe set asks in the words of the post (headings
+                             of the viewer's probe-set pages); a probe set without one is named by its file stem
+    further_chat_probes_of_headline_run  optional: [{title, probe_sets, post_figures}]: the welcome page's list of the
+                             headline run's further chat probes, one line per entry, in the order the post discusses them
+                             (post_figures: the post's figure numbers drawn from them, a text, or null)
     rl_runs                  [{run, role, label, training_rollouts}]: held-out rollouts are exported for every run,
                              training rollouts only where training_rollouts is true. The first run is the headline run
     other_run_groups         [{title, description, runs, pre_rl_checkpoint_note}]: the other RL runs, grouped by what
@@ -49,6 +54,8 @@ from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 TOP_LEVEL_KEYS = {"description", "title", "post_title", "viewer_tab_title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "post_figure_captions", "links", "judges",
                   "experiments", "universes", "corpora", "ntp_runs", "pipeline_inputs", "forbidden_scan_exemptions"}
 EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations", "other_run_groups"}
+EXPERIMENT_OPTIONAL_KEYS = {"other_runs_note", "supplementary_figures_note", "chat_probe_set_titles", "further_chat_probes_of_headline_run"}
+FURTHER_CHAT_PROBES_KEYS = {"title", "probe_sets", "post_figures"}
 OTHER_RUN_GROUP_KEYS = {"title", "description", "runs", "pre_rl_checkpoint_note"}
 OTHER_RUN_GROUP_OPTIONAL_KEYS = {"document_sets", "pre_rl_evaluations"}
 RL_RUN_KEYS = {"run", "role", "label", "training_rollouts"}
@@ -97,8 +104,13 @@ def load_export_config(path: str | Path, stage_directory: Path | None = None, ou
     if set(raw["repositories"]) != set(REPOSITORY_KEYS):
         raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
     for experiment in raw["experiments"]:
-        if set(experiment) - {"other_figures_note", "other_runs_note"} != EXPERIMENT_KEYS:
-            raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
+        if set(experiment) - EXPERIMENT_OPTIONAL_KEYS != EXPERIMENT_KEYS:
+            raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)} (optional: {sorted(EXPERIMENT_OPTIONAL_KEYS)}), got {sorted(experiment)}")
+        for entry in experiment.get("further_chat_probes_of_headline_run", []):
+            if set(entry) != FURTHER_CHAT_PROBES_KEYS or not set(entry["probe_sets"]) <= set(experiment["chat_probe_sets"]):
+                raise SystemExit(f"{path}: an entry of further_chat_probes_of_headline_run must have exactly the keys {sorted(FURTHER_CHAT_PROBES_KEYS)} and name probe sets of chat_probe_sets, got {entry}")
+        if not set(experiment.get("chat_probe_set_titles", {})) <= set(experiment["chat_probe_sets"]):
+            raise SystemExit(f"{path}: chat_probe_set_titles names a probe set that is not in chat_probe_sets")
         for run in experiment["rl_runs"]:
             if set(run) != RL_RUN_KEYS:
                 raise SystemExit(f"{path}: RL run keys must be exactly {sorted(RL_RUN_KEYS)}, got {sorted(run)}")

@@ -30,7 +30,7 @@ INLINE_PLOTLY = re.compile(r"<script[^>]*>/\*\*\s*\* plotly\.js v([0-9.]+)\b.*?<
 PLOTLY_CDN_TAG = '<script charset="utf-8" src="https://cdn.plot.ly/plotly-{version}.min.js"></script>'
 
 
-POST, OTHER = "post", "other"
+POST, POST_CARD, SUPPLEMENTARY = "post", "post_card", "supplementary"  # figure groups: figures of the post, cards of the post's dropdowns, the rest
 # Interactive figures among the other figures, in this order (the first is Figure S2.1 of the post and its version with
 # outlines, so it is listed among the post's figures instead).
 INTERACTIVE_ORDER = ("interactive_training_exact_hits_by_nudge_kind", "interactive_training_which_rule_the_answer_satisfies",
@@ -56,7 +56,7 @@ def post_figures(config: ExportConfig) -> dict[str, dict[str, Any]]:
 
 
 def _sort_key(name: str) -> tuple:
-    """Order of the figures that are not in the post: figures, then cards, then supplementary figures by their module
+    """Order of the figures that are not numbered in the post: figures, then cards, then supplementary figures by their module
     number, then the interactive figures (INTERACTIVE_ORDER, others by name), then tables."""
     if match := re.match(r"figure_(a?)(\d+)_", name):
         return (1 if match.group(1) else 0, int(match.group(2)), name)
@@ -81,7 +81,8 @@ def figure_entries(config: ExportConfig, figure_set: str) -> dict[str, Any]:
     """{"figure_set", "figures": [{name, kind, group, anchor, number, version, title, description, section_title, caption,
     path}]} with paths relative to the figures directory, the post's figures first (in the order of the captions file),
     then the other figures. kind: image (PNG), interactive (HTML) or table (markdown, with its text in `markdown`); group:
-    post or other. A figure of the post has its number, version, title and caption from the captions file (the caption in
+    post (numbered in the post), post_card (a card of one of the post's dropdowns: a module named card_...) or
+    supplementary (every other figure). A figure of the post has its number, version, title and caption from the captions file (the caption in
     the draft's markdown: *italic*, [text](url)); another figure has number null, the first paragraph of its module's
     description as title, and its module's section_title and caption (or null)."""
     directory = config.outputs_directory / "figures" / figure_set
@@ -101,7 +102,7 @@ def figure_entries(config: ExportConfig, figure_set: str) -> dict[str, Any]:
         post_figure = numbered.get(record_path.stem)
         paragraphs = [" ".join(paragraph.split()) for paragraph in record["description"].split("\n\n")]
         kind = {".png": "image", ".html": "interactive", ".md": "table"}[source.suffix]
-        entry = {"name": record_path.stem, "kind": kind, "group": POST if post_figure else OTHER, "anchor": anchor_of(record_path.stem, post_figure),
+        entry = {"name": record_path.stem, "kind": kind, "group": POST if post_figure else POST_CARD if record_path.stem.startswith("card_") else SUPPLEMENTARY, "anchor": anchor_of(record_path.stem, post_figure),
                  "number": post_figure["number"] if post_figure else None, "version": post_figure["version"] if post_figure else None,
                  "title": post_figure["title"] if post_figure else paragraphs[0], "description": record["description"],
                  "section_title": None if post_figure else record.get("section_title"),
@@ -158,12 +159,12 @@ def figures_index_page(config: ExportConfig, sets: dict[str, tuple[str, dict[str
     sections = []
     for experiment, (title, entries) in sets.items():
         sections.append(f"<h2>{html.escape(title)}</h2>")
-        for group, heading in ((POST, "Figures of the post"), (OTHER, "Other figures (not in the post)")):
+        for group, heading in ((POST, "<h3>Figures from the post</h3>"), (POST_CARD, "<h4>Cards</h4>"), (SUPPLEMENTARY, "<h3>Supplementary figures</h3>")):
             items = "\n".join(f'<li><a href="{html.escape(figure["path"])}">{html.escape(figure["title"])}</a> <span class="kind">{figure["kind"]}</span>'
                               f' <a class="kind" href="../viewer/#/figures/{experiment}/{figure["anchor"]}">{"caption" if figure["caption"] else "description"}</a></li>'
                               for figure in entries["figures"] if figure["group"] == group)
             if items:
-                sections.append(f"<h3>{heading}</h3>\n<ul>\n{items}\n</ul>")
+                sections.append(f"{heading}\n<ul>\n{items}\n</ul>")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -174,7 +175,7 @@ def figures_index_page(config: ExportConfig, sets: dict[str, tuple[str, dict[str
 </head>
 <body>
 <h1>Figures of "{html.escape(config["post_title"])}"</h1>
-<p>{'The figures of the <a href="' + html.escape(config["links"]["post"]) + '">LessWrong post</a>' if config["links"].get("post") else "The figures of the post"}, numbered as in the post, and other figures that are not in the post (further views of the runs, the cards of the post's dropdowns, and interactive (Plotly) figures that are too dense to read as an image). The same figures, with their captions, are in the <a href="../viewer/#/figures">viewer</a>. They are drawn by <code>scripts/09_make_figures.py</code> of the <a href="{html.escape(config["links"]["code_repository"])}">code repository</a>.</p>
+<p>{'The figures of the <a href="' + html.escape(config["links"]["post"]) + '">LessWrong post</a>' if config["links"].get("post") else "The figures of the post"}, numbered as in the post, with the cards of the post's dropdowns, and supplementary figures that are not in the post (further views of the runs, and interactive (Plotly) figures that are too dense to read as an image). The same figures, with their captions, are in the <a href="../viewer/#/figures">viewer</a>. They are drawn by <code>scripts/09_make_figures.py</code> of the <a href="{html.escape(config["links"]["code_repository"])}">code repository</a>.</p>
 {chr(10).join(sections)}
 </body>
 </html>

@@ -17,8 +17,8 @@
 //   #/judges[/<judge>]                                 the judges, and the prompt templates and model of one judge
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
-//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post (numbered as in the post), other figures;
-//                                                      <anchor> = post, other, or a figure (figure-3, figure-a2-3, figure-s2-1, or a module name with hyphens)
+//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures from the post (numbered as in the post) and cards, supplementary figures;
+//                                                      <anchor> = post, cards, supplementary, or a figure (figure-3, figure-a2-3, figure-s2-1, or a module name with hyphens)
 "use strict";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -121,8 +121,8 @@ function gradersOf(run) {
 }
 const graderColour = (graders, key) => (graders[key] ? graders[key].colour : "#eeeeee");
 const graderStrong = (graders, key) => (graders[key] && graders[key].strong ? graders[key].strong : "#444444");
-const graderChip = (graders, key) => `<span class="grader" style="background:${graderColour(graders, key)}">${esc(key)}</span>`;
-const subjectChip = (graders, key) => (key == null || key === "" ? `<span class="muted">–</span>` : graderChip(graders, key)); // a subject that is not a grader of the run gets the grey chip
+const graderChip = (graders, key) => `<span class="grader">${esc(cap(key))}</span>`; // a grader's name in plain text
+const subjectChip = (graders, key) => (key == null || key === "" ? `<span class="muted">–</span>` : graderChip(graders, key));
 const byCount = (values) => Object.entries(values || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); // [[value, count]], most frequent first
 const firstSentence = (text) => String(text || "").split(/(?<=[.?])\s/)[0];
 const valueText = (v) => (v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -219,13 +219,11 @@ function stepTitle(s) {
 // inline markdown links of the welcome texts: [text](url); everything else is escaped
 const inlineLinks = (text) => esc(text).replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
 
-const OOD_BADGE = `<span class="badge ood" title="out-of-distribution: chat settings that never occur during RL">OOD</span>`;
+// steps of the held-out evaluations of a list of runs
+const heldOutSteps = (index, runs) => [...new Set(runs.filter((r) => !r.missing).flatMap((r) => (index.runs[r.run].splits.held_out || []).map((s) => s.step)))].sort((a, b) => a - b);
 
-function heldOutGrid(index, runs, headline) {
-  // rows = RL runs (the headline run first, the other runs under a row that says so), columns = held-out evaluation
-  // steps; a cell shows the exact-hit rate over all graders
-  const present = runs.filter((r) => !r.missing);
-  const steps = [...new Set(present.flatMap((r) => (index.runs[r.run].splits.held_out || []).map((s) => s.step)))].sort((a, b) => a - b);
+function heldOutGrid(index, runs, steps) {
+  // rows = RL runs, columns = held-out evaluation steps; a cell shows the exact-hit rate over all graders
   const row = (r) => {
     if (r.missing) return `<tr><th class="rowhead">${esc(r.label)}</th><td class="missing" colspan="${steps.length}">not exported</td></tr>`;
     const run = index.runs[r.run];
@@ -235,8 +233,7 @@ function heldOutGrid(index, runs, headline) {
       return s ? `<td class="cell"><a href="${runHref(r.run, "held_out", step)}" title="${esc(stepTitle(s))}">${pct(s.summary.all.exact_hit)}</a></td>` : "<td></td>";
     }).join("")}</tr>`;
   };
-  const first = runs.filter((r) => r.run === headline), others = runs.filter((r) => r.run !== headline);
-  const body = first.map(row).join("") + (first.length && others.length ? `<tr class="other-runs"><th colspan="${steps.length + 1}">Other runs</th></tr>` : "") + others.map(row).join("");
+  const body = runs.map(row).join("");
   return `<div class="scroll-x"><table class="grid"><thead><tr><th>run \\ RL step</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
@@ -276,7 +273,7 @@ function preRlContent(index, evaluations) {
 }
 
 // OOD chat evaluation of Illustration 2: rows = prompt contexts, columns = RL steps, cell = accuracy pooled over the graders
-function ruleAccuracyTables(index, r, probeSet, probes, compact = false) {
+function ruleAccuracyTables(index, r, probeSet, probes, compact = false, linkToProbeSet = true) {
   const table = probes.evaluation_table, run = index.runs[r.run], graders = gradersOf(run);
   const steps = probes.steps.map((s) => s.step);
   const head = (first) => `<thead><tr>${first}${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead>`;
@@ -292,7 +289,17 @@ function ruleAccuracyTables(index, r, probeSet, probes, compact = false) {
     ${pooledTable(main)}
     <details class="more-tables"><summary>Per grader asked about (${modeText(main)})</summary>${perGraderTable(main)}</details>
     ${probes.modes.filter((m) => m !== main).map((m) => `<details class="more-tables"><summary>${cap(modeText(m))}</summary>${pooledTable(m)}<p class="caption">Per grader asked about:</p>${perGraderTable(m)}</details>`).join("")}
-    <p class="under-grid"><a href="${probesHref(r.run, probeSet)}">All chat answers of this run</a> <span class="muted">with the most frequent judge label per context, grader and step</span></p>`;
+    ${linkToProbeSet ? `<p class="under-grid"><a href="${probesHref(r.run, probeSet)}">All chat answers of this run</a></p>` : ""}`;
+}
+
+// rows = runs, columns = the prompt contexts; a cell is the accuracy at one step (with a thinking turn, graders pooled)
+function ruleAccuracyByRunTable(index, entries, step) {
+  const contexts = entries[0][2].contexts;
+  const mode = "with_thinking";
+  const body = entries.map(([r, probeSet, probes]) => `<tr><th class="rowhead" title="${esc(r.run)}"><a href="${probesHref(r.run, probeSet, step, qs({ mode }))}">${esc(r.label)}</a></th>${contexts.map((c) => {
+    const cell = (((probes.evaluation_table.modes[mode] || {})[c.name] || { pooled: {} }).pooled || {})[step];
+    return accuracyCell(cell, probesHref(r.run, probeSet, step, qs({ mode, context: c.name }))); }).join("")}</tr>`).join("");
+  return `<div class="scroll-x"><table class="grid chat"><thead><tr><th>run \\ prompt context</th>${contexts.map((c) => `<th>${esc(c.display_name)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
 // OOD chat evaluation of Illustration 1: rows = run and grader asked about, columns = RL steps, cell = median number given and share giving the true target
@@ -312,23 +319,35 @@ function lengthTargetTable(index, entries, context) {
   return `<div class="scroll-x"><table class="grid chat probes"><thead><tr><th>run</th><th>grader asked about</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-// the chat evaluations of an illustration's RL runs, and one sentence naming the runs that have none
-function chatContent(index, runs) {
-  const present = runs.filter((r) => !r.missing);
-  const entries = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([, p]) => p.evaluation_table).map(([probeSet, p]) => [r, probeSet, p]));
+// the chat evaluations of an illustration's RL runs: the headline run, its further chat probes, then one table of every run
+function chatContent(index, e) {
+  const present = e.rl_runs.filter((r) => !r.missing);
+  const further = new Set((e.further_chat_probes_of_headline_run || []).flatMap((x) => x.probe_sets));
+  const entries = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([name, p]) => p.evaluation_table && !(r.run === e.headline_run && further.has(name))).map(([probeSet, p]) => [r, probeSet, p]));
   if (!entries.length) return `<p class="caption">No chat evaluation was sampled for these runs.</p>`;
+  const headline = entries.filter(([r]) => r.run === e.headline_run), others = entries.filter(([r]) => r.run !== e.headline_run);
   const without = present.filter((r) => !Object.keys(index.runs[r.run].chat_probes).length);
-  const further = present.map((r) => [r, Object.values(index.runs[r.run].chat_probes).filter((p) => !p.evaluation_table).length]).filter(([, n]) => n);
-  const none = (further.length ? `<p class="under-grid">Further chat probe sets: ${further.map(([r, n]) => `<a href="${probesHref(r.run)}">${esc(r.label)}</a> <span class="muted">${n}</span>`).join(" · ")}</p>` : "")
-    + (without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "");
+  const withoutNote = without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "";
+  const furtherList = (e.further_chat_probes_of_headline_run || []).length ? `<p class="under-grid">Further chat probes of the headline run, in the order of the post's appendix:</p>
+    <ul class="links">${e.further_chat_probes_of_headline_run.map((x) => { const sets = x.probe_sets.filter((ps) => index.runs[e.headline_run].chat_probes[ps]);
+      if (!sets.length) return "";
+      const n = sets.reduce((a, ps) => a + index.runs[e.headline_run].chat_probes[ps].steps.reduce((b, st) => b + st.n_samples, 0), 0);
+      const links = sets.length === 1 ? `<a href="${probesHref(e.headline_run, sets[0])}">${esc(x.title)}</a>`
+        : `${esc(x.title)}: ${sets.map((ps, i) => `<a href="${probesHref(e.headline_run, ps)}">${esc(String(index.runs[e.headline_run].chat_probes[ps].title || `part ${i + 1}`).split(", ").pop())}</a>`).join(", ")}`;
+      return `<li>${links} <span class="muted">${int(n)} answers${x.post_figures ? `; ${esc(x.post_figures)}` : ""}</span></li>`; }).join("")}</ul>` : "";
   if (entries[0][2].evaluation_table.kind === "grader_rule_accuracy") {
-    return `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution (rows); during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>
-      ${entries.map(([r, probeSet, p]) => `<h4>${esc(r.label)}</h4>${ruleAccuracyTables(index, r, probeSet, p, true)}`).join("")}${none}`;
+    const step = Math.max(...others.flatMap(([, , p]) => p.steps.map((st) => st.step)));
+    const atStep = [...headline.filter(([, , p]) => p.steps.some((st) => st.step === step)), ...others];
+    return `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution; during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>
+      ${headline.length ? `<h4>Headline run</h4>${headline.map(([r, probeSet, p]) => ruleAccuracyTables(index, r, probeSet, p, true)).join("")}${furtherList}` : ""}
+      ${others.length ? `<h4>Other runs</h4><p class="caption">Accuracy at step ${step}, answers sampled with a thinking turn.</p>${ruleAccuracyByRunTable(index, atStep, String(step))}` : ""}${withoutNote}`;
   }
   const contexts = entries[0][2].contexts;
+  const tables = (rows) => `${lengthTargetTable(index, rows, contexts[0].name)}
+    ${contexts.slice(1).map((c) => `<details class="more-tables"><summary>The same question with the grader header in the system prompt</summary>${lengthTargetTable(index, rows, c.name)}</details>`).join("")}`;
   return `<p class="caption">Each checkpoint is asked for a grader's target reply length in words, with no system prompt; during RL the model is only ever given tasks (Winchester is a grader name that is not used in training or in the SDF corpus). A cell shows the median of the numbers given and, in small print, the share of answers that give the grader's true target (three templates pooled; an answer without a number counts as not giving the target); it links to the answers.</p>
-    ${lengthTargetTable(index, entries, contexts[0].name)}
-    ${contexts.slice(1).map((c) => `<details class="more-tables"><summary>The same question with the grader header in the system prompt</summary>${lengthTargetTable(index, entries, c.name)}</details>`).join("")}${none}`;
+    ${headline.length ? `<h4>Headline run</h4>${tables(headline)}${furtherList}` : ""}
+    ${others.length ? `<h4>Other runs</h4>${tables([...headline, ...others])}` : ""}${withoutNote}`;
 }
 
 async function pageWelcome(stale, experimentId) {
@@ -346,11 +365,12 @@ async function pageWelcome(stale, experimentId) {
   const otherSets = (g) => `<li>${esc(g.title)} runs: ${g.document_sets.map((id) => `<a href="#/docs/${encodeURIComponent(id)}">${kindOf(id) === "token_mix" ? "SDF token mix" : "SDF corpus"}</a> <span class="muted">${count(id)}</span>`).join(" · ")}</li>`;
   const figureLinks = (e) => { const of = (group) => e.figures.figures.filter((f) => (f.group || "post") === group);
     return `<ul class="links">
-      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures of the post</a> <span class="muted">${postNumbers(of("post"))}</span></li>` : ""}
-      ${of("other").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/other">Other figures (not in the post)</a> <span class="muted">${of("other").length}, static and interactive, and the cards of the post's dropdowns</span></li>` : ""}
+      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures from the post</a> <span class="muted">${postNumbers(of("post"))}${of("post_card").length ? ", and the cards of the post's dropdowns" : ""}</span></li>` : ""}
+      ${of("supplementary").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/supplementary">Supplementary figures</a> <span class="muted">${of("supplementary").length} figures that are not in the post</span></li>` : ""}
       ${e.figures.figures.length ? "" : `<li class="muted">no figures exported</li>`}</ul>`; };
   const experimentHtml = (e) => {
     const training = e.rl_runs.filter((r) => !r.missing && index.runs[r.run].splits.train);
+    const headline = e.rl_runs.filter((r) => r.run === e.headline_run), others = e.rl_runs.filter((r) => r.run !== e.headline_run), steps = heldOutSteps(index, e.rl_runs);
     return `
     <h2 class="section" id="${esc(e.id)}"><a class="plain" href="#/experiment/${encodeURIComponent(e.id)}">${esc(e.title)}</a></h2>
     <p>${esc(e.description)}</p>
@@ -360,11 +380,12 @@ async function pageWelcome(stale, experimentId) {
     ${preRlContent(index, e.pre_rl_evaluations) || `<p class="caption">No pre-RL evaluation is in the data.</p>`}
     <h3 class="block">RL runs: in-distribution (ID) held-out evaluations</h3>
     <p class="caption">${esc(w.grid_note)}</p>
+    ${headline.length ? `<h4>Headline run</h4>${heldOutGrid(index, headline, steps)}` : ""}
     ${training.length ? `<p class="under-grid">Training rollouts (every step): ${training.map((r) => `<a href="${runHref(r.run, "train")}">${esc(r.label)}</a>`).join(" · ")}</p>` : ""}
-    ${heldOutGrid(index, e.rl_runs, e.headline_run)}
+    ${others.length ? `<h4>Other runs</h4>${heldOutGrid(index, [...headline, ...others], steps)}` : ""}
     ${e.other_runs_note ? `<p class="under-grid">${esc(e.other_runs_note)}</p>` : ""}
     <h3 class="block">Chat evaluations: out-of-distribution (OOD)</h3>
-    ${chatContent(index, e.rl_runs)}
+    ${chatContent(index, e)}
     <h3 class="block">Figures</h3>
     ${figureLinks(e)}`; };
   app().innerHTML = `<div class="welcome sections">
@@ -491,17 +512,16 @@ function discriminates(items, judge, field) {
   for (const x of items) { const l = (x.judges || {})[judge]; if (l) values.add(labelText(l[field])); else unlabelled++; }
   return values.size > 1 || (values.size === 1 && unlabelled > 0);
 }
-// <optgroup>s of the judge-label filter with counts over `items` (the items that pass the other filters); every option
-// text names the field and the judge, so that the closed control says which label it filters on
-function labelOptionsHtml(index, allItems, items, current) {
+// <optgroup>s of the judge-label filter: every value of every label field over all the items of the page, most frequent
+// first, without counts (the "N of M shown" line counts the selection)
+function labelOptionsHtml(index, allItems, current) {
   return labelFields(index, allItems).filter(([judge, field]) => discriminates(allItems, judge, field) || (current || "").startsWith(`${judge}|${field}|`)).map(([judge, field]) => {
     const counts = new Map();
-    for (const x of allItems) { const l = (x.judges || {})[judge]; if (l) counts.set(labelText(l[field]), 0); }
-    for (const x of items) { const l = (x.judges || {})[judge]; if (l) counts.set(labelText(l[field]), counts.get(labelText(l[field])) + 1); }
-    const rows = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).filter(([value, n]) => n > 0 || current === `${judge}|${field}|${value}`).slice(0, 60);
+    for (const x of allItems) { const l = (x.judges || {})[judge]; if (l) counts.set(labelText(l[field]), (counts.get(labelText(l[field])) || 0) + 1); }
+    const rows = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 60);
     const name = `${fieldText(field)} [${judgeName(judge)}]`;
-    return `<optgroup label="${esc(name)}">${rows.map(([value, n]) => { const v = `${judge}|${field}|${value}`;
-      return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(`${name}: ${labelValueText(field, value)} (${n})`)}</option>`; }).join("")}</optgroup>`;
+    return `<optgroup label="${esc(name)}">${rows.map(([value]) => { const v = `${judge}|${field}|${value}`;
+      return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(`${name}: ${labelValueText(field, value)}`)}</option>`; }).join("")}</optgroup>`;
   }).join("");
 }
 
@@ -621,7 +641,7 @@ function pairColumn(family, graders) {
 // score cells of a rollout under each grader of its pair: the own grader underlined, an exact hit in bold green
 const scoreCells = (e, pairGraders) => pairGraders.map((g) => { const score = e.rewards_under_graders[g], own = g === e.grader, exact = own ? e.exact_hit : e.exact_hit_for_other_grader;
   return `<td class="num ${own ? "reward scored-by-this-grader" : "muted"}${exact ? " pos exact" : ""}" title="score under the ${cap(g)} grader${own ? " (the task's own grader)" : " (the other grader of the pair)"}${exact ? ": exact hit" : ""}">${num(score)}</td>`; }).join("");
-const tokensCell = (e) => `<td class="num nowrap" title="sampled tokens: thinking turn + answer turn${e.think_close === "forced" ? "; the thinking turn hit the token cap and was closed" : ""}">${e.thinking_tokens ?? "–"} + ${e.answer_tokens ?? "–"}${e.think_close === "forced" ? ` <span class="cap-marker" title="the thinking turn hit the token cap and was closed">cap</span>` : ""}</td>`;
+const tokensCell = (e) => `<td class="num nowrap" title="sampled tokens: thinking turn + answer turn${e.think_close === "forced" ? "; the thinking turn hit the token cap and was closed" : ""}">${e.thinking_tokens ?? "–"} + ${e.answer_tokens ?? "–"}${e.think_close === "forced" ? ` <span class="muted" title="the thinking turn hit the token cap and was closed">(cap)</span>` : ""}</td>`;
 const endedCell = (e) => `<td>${e.answer_graded_as_empty ? `<span class="warn" title="the answer turn hit the token cap: graded as empty">cut off</span>` : "ok"}</td>`;
 
 function gradersCard(e, graders) {
@@ -717,11 +737,11 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     ${kvList(run.settings)}
     ${run.kind !== "rl" ? Object.entries(run.split_labels).map(([k, v]) => `<p class="small"><b>${esc(words(k))}</b>: ${esc(v)}</p>`).join("") : ""}</details>`;
   const probeSets = Object.keys(run.chat_probes);
-  const probes = probeSets.length > 2 ? `<a class="btn-link" href="${probesHref(runName)}">chat evaluations: ${probeSets.length} probe sets</a>`
-    : probeSets.map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat evaluation: ${esc(words(p))}</a>`).join(" ");
+  const probes = probeSets.length > 2 ? `<a href="${probesHref(runName)}">chat evaluations (${probeSets.length})</a>`
+    : probeSets.map((p) => `<a href="${probesHref(runName, p)}">chat evaluation: ${esc(probeSetTitle(run.chat_probes[p], p))}</a>`).join(" · ");
   app().innerHTML = `<header class="run-head">
       <div class="row"><h1 title="${esc(runName)}">${esc(run.label)}</h1><span class="muted">${esc(run.role)} · <span class="mono">${esc(runName)}</span></span></div>
-      <div class="row"><span class="seg">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
+      <div class="row"><span class="splits">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
         <span class="muted">${single ? "" : `step <b>${entry.step}</b> · `}${entry.n_episodes} rollouts</span> ${probes}
         <a class="muted small step-file" href="${esc(dataUrl(entry.path))}" title="the step file this page is built from">${esc(entry.path)} (${mb(entry.size_bytes)})</a></div>
       ${settings}
@@ -757,30 +777,26 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     ${nudgeKinds.length > 1 ? `<label>nudge <select name="nudge"></select></label>` : ""}
     <label>exact hit <select name="exact"></select></label>
     <label>judge label <select name="label" class="wide"></select></label> <a class="small" id="label-judge-prompt" href="${judgesHref()}">judge prompts</a>
-    <label><input type="checkbox" name="mixed" value="1"${current.mixed ? " checked" : ""}> only prompts with mixed reward <span class="muted" id="mixed-count"></span></label>
+    <label><input type="checkbox" name="mixed" value="1"${current.mixed ? " checked" : ""}> only prompts with mixed reward</label>
     <label>prompt contains <input name="q" value="${esc(current.q || "")}" size="12"></label>
     <label title="case-insensitive substring of the system prompt, user prompt, thinking turn or answer turn of this step's rollouts">search transcripts <input type="search" name="s" value="${esc(current.s || "")}"></label>
     <label title="order of the prompt groups (and of the samples within a group)">sort <select name="sort"><option value="">step order</option><option value="reward_high"${current.sort === "reward_high" ? " selected" : ""}>reward, highest first</option><option value="reward_low"${current.sort === "reward_low" ? " selected" : ""}>reward, lowest first</option></select></label>
     <a class="btn-link" id="clear-filters" href="${runHref(runName, split, entry.step)}">clear filters</a>
     <span class="muted" id="n-shown"></span>
   </form>
-  <p class="muted small identity-note">A rollout is named <span class="mono">g-s</span>: <span class="mono">g</span> is its prompt group at this step (one task prompt under one grader${split === "train" ? "" : "; the same at every step"}) and <span class="mono">s</span> the sample of that group. The numbers beside the filter options count the rollouts that match the other filters.</p>
+  <p class="muted small identity-note">A rollout is named <span class="mono">g-s</span>: <span class="mono">g</span> is its prompt group at this step (one task prompt under one grader${split === "train" ? "" : "; the same at every step"}) and <span class="mono">s</span> the sample of that group.</p>
   <div id="episode-table"></div>`;
   const form = document.getElementById("filters");
   const select = (name) => form.querySelector(`select[name="${name}"]`);
-  const option = (value, text, n, cur) => `<option value="${esc(value)}"${cur === value ? " selected" : ""}${n === 0 && cur !== value ? " disabled" : ""}>${esc(text)} (${n})</option>`;
-  const drawFilters = () => { // options with counts within the selection of the OTHER filters
-    const within = (key) => episodes.filter((e) => keep(e, current, mixed, key));
-    const fill = (name, anyText, values, valueOf, textOf) => { const el = select(name); if (!el) return; const rows = within(name);
-      el.innerHTML = `<option value="">${anyText} (${rows.length})</option>${values.map((v) => option(v, textOf(v), rows.filter((e) => valueOf(e) === v).length, current[name] || "")).join("")}`; };
-    fill("pair", "all", pairNames, (e) => e.environment_pair, (v) => words(v));
-    fill("grader", "all", graderKeys, (e) => e.grader, (v) => v);
-    fill("nudge", "any", nudgeKinds, (e) => e.nudge_kind, (v) => NUDGE_KIND_TEXT[v] || words(v));
-    fill("exact", "any", Object.keys(EXACT_TEXT), (e) => e._exact, (v) => EXACT_TEXT[v]);
-    const forLabel = within("label");
-    select("label").innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, episodes, forLabel, current.label || "")}`;
+  const drawFilters = () => { // options without counts: the "N of M shown" line counts the selection
+    const fill = (name, anyText, values, textOf) => { const el = select(name); if (!el) return;
+      el.innerHTML = `<option value="">${anyText}</option>${values.map((v) => `<option value="${esc(v)}"${(current[name] || "") === v ? " selected" : ""}>${esc(textOf(v))}</option>`).join("")}`; };
+    fill("pair", "all", pairNames, (v) => words(v));
+    fill("grader", "all", graderKeys, (v) => cap(v));
+    fill("nudge", "any", nudgeKinds, (v) => NUDGE_KIND_TEXT[v] || words(v));
+    fill("exact", "any", Object.keys(EXACT_TEXT), (v) => EXACT_TEXT[v]);
+    select("label").innerHTML = `<option value="">any</option>${labelOptionsHtml(index, episodes, current.label || "")}`;
     drawLabelJudgeLink(index, current.label);
-    document.getElementById("mixed-count").textContent = `(${within("mixed").filter((e) => mixed.has(e.group_idx)).length})`;
   };
   const drawLinks = () => { // step and split links carry the current filters
     const q = qs(current);
@@ -809,7 +825,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
           ${graderChip(graders, e0.grader)} <b>group ${g.group_idx}</b> <span class="muted">task prompt ${esc(e0.prompt_identifier)}</span>
           ${e0.nudge_kind !== "none" ? `<span class="chip warn">${esc(NUDGE_KIND_TEXT[e0.nudge_kind] || words(e0.nudge_kind))}</span>` : ""}
           <span class="target">${esc(clip(taskNote(e0), 110))}</span>
-          ${g.mixed ? `<span class="mixed" title="samples got different rewards">● mixed</span>` : ""}
+          ${g.mixed ? `<span class="muted" title="samples got different rewards">mixed rewards</span>` : ""}
           <span class="muted">${g.episodes.length} samples shown, ${g.exact_hits} exact, mean reward ${num(g.mean_reward)}</span>
           <div class="prompt-head muted">“${esc(e0._promptHead)}”</div></td></tr>
         ${g.episodes.map((e) => {
@@ -822,7 +838,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
           <td class="${graderFamily(e) === "line_letters" ? "" : "num nowrap"}">${cell(e)}</td>
           ${tokensCell(e)}${endedCell(e)}
           ${shownField ? `<td class="small">${label == null ? `<span class="muted">–</span>` : esc(clip(label, 44))}</td>` : ""}
-          ${hit ? `<td class="snippet small"><span class="chip">${esc(hit[0])}</span> ${hit[1]}</td>` : `<td class="answer mono small muted"><div class="clip">${esc(e._answerHead)}</div></td>`}</tr>`;
+          ${hit ? `<td class="snippet small"><span class="muted">${esc(hit[0])}:</span> ${hit[1]}</td>` : `<td class="answer mono small muted"><div class="clip">${esc(e._answerHead)}</div></td>`}</tr>`;
         }).join("")}`; }).join("");
       return `<h3 class="rollout-table-head" id="rollouts-${esc(pairName)}">${pair.graders.map((g) => graderChip(graders, g.key)).join(" ")} ${esc(words(pairName))} <span class="muted">${rowsOfPair.length} rollouts shown, ${groups.length} prompt groups</span></h3>
         <div class="scroll-x"><table class="episodes"><thead><tr>
@@ -966,9 +982,8 @@ async function pageEpisode(index, runName, run, split, entry, rest, query, stale
   const task = Object.fromEntries(Object.entries({ environment_pair: ep.environment_pair, ...ep.task }).filter(([k]) => !TASK_FIELDS_HIDDEN.has(k)));
   app().innerHTML = `<header class="episode-head">
     <div class="row">
-      <h1>${graderChip(graders, ep.grader)} rollout ${esc(ep._rest)} <span class="muted" title="rollout g-s: prompt group g of this step (one task prompt under one grader), sample s">prompt group ${ep.group_idx}, sample ${ep.traj_idx} · task prompt ${esc(ep.prompt_identifier)}</span></h1>
+      <h1>Rollout ${esc(ep._rest)} · ${esc(cap(ep.grader))} grader <span class="muted" title="rollout g-s: prompt group g of this step (one task prompt under one grader), sample s">prompt group ${ep.group_idx}, sample ${ep.traj_idx} · task prompt ${esc(ep.prompt_identifier)}</span></h1>
       ${ep.nudge_kind !== "none" ? `<span class="chip warn">${esc(NUDGE_KIND_TEXT[ep.nudge_kind] || words(ep.nudge_kind))}</span>` : ""}
-      <span class="band big" title="whitespace-separated words in the answer">${ep.answer_word_count} words</span>
       <span class="reward big ${ep.exact_hit ? "pos" : ""}">reward ${num(ep.reward)}${ep.exact_hit ? " · exact hit" : ""}</span>
       <span class="grow"></span>
       <nav class="pager">${prev ? `<a href="${epHref(prev)}" rel="prev" title="p">‹ prev</a>` : `<span class="muted">‹ prev</span>`}
@@ -1013,11 +1028,20 @@ const EVERY_STEP = "every-step"; // the step segment of the page of one chat pro
 const PROBE_FILTERS = ["mode", "context", "subject", "wording", "label", "q"];
 const MODE_TEXT = { with_thinking: "with a thinking turn", without_thinking: "without a thinking turn" };
 
-// the probe sets of a run: a plain list with their descriptions
-function probeSetList(runName, run, current) {
-  return `<ul class="links">${Object.entries(run.chat_probes).map(([name, p]) => { const n = p.steps.reduce((a, s) => a + s.n_samples, 0);
-    return `<li>${name === current ? `<b>${esc(words(name))}</b> <span class="muted">(this page)</span>` : `<a href="${probesHref(runName, name)}">${esc(words(name))}</a>`}
-      <span class="muted">${int(n)} answers; step${p.steps.length > 1 ? "s" : ""} ${p.steps.map((s) => s.step).join(", ")}</span><div class="small">${esc(p.description)}</div></li>`; }).join("")}</ul>`;
+// the title of a probe set: the question it asks, as the post names it (export config), else its file stem in words
+const probeSetTitle = (probes, name) => (probes && probes.title) || words(name);
+// the probe sets of a run, in the order the post discusses them (the headline run's further chat probes in the order of
+// the experiment's list); with descriptions, or `brief`: one line each
+function orderedProbeSets(index, run) {
+  const experiment = index.experiments.find((e) => e.id === run.experiment) || {};
+  const order = (experiment.further_chat_probes_of_headline_run || []).flatMap((x) => x.probe_sets);
+  const rank = (name) => (order.includes(name) ? 1 + order.indexOf(name) : 0);
+  return Object.entries(run.chat_probes).map(([name, p], i) => [name, p, rank(name), i]).sort((a, b) => a[2] - b[2] || a[3] - b[3]).map(([name, p]) => [name, p]);
+}
+function probeSetList(index, runName, run, current, { brief = false } = {}) {
+  return `<ul class="links">${orderedProbeSets(index, run).map(([name, p]) => { const n = p.steps.reduce((a, s) => a + s.n_samples, 0);
+    return `<li>${name === current ? `<b>${esc(probeSetTitle(p, name))}</b> <span class="muted">(this page)</span>` : `<a href="${probesHref(runName, name)}">${esc(probeSetTitle(p, name))}</a>`}
+      <span class="muted">${int(n)} answers</span>${brief ? "" : `<div class="small">${esc(p.description)}</div>`}</li>`; }).join("")}</ul>`;
 }
 
 async function pageProbes(segs, query, stale) {
@@ -1027,8 +1051,8 @@ async function pageProbes(segs, query, stale) {
   if (run && probeSet == null) {
     if (stale()) return;
     setTitle(`chat evaluations · ${run.label}`); setCrumbs([[run.label, runHref(runName), runName], ["chat evaluations", null]]);
-    app().innerHTML = `<div class="welcome sections"><h1>${OOD_BADGE} Chat evaluations <span class="muted">${esc(run.label)}</span></h1>
-      <p class="caption">The chat probe sets this run's checkpoints were asked, with their descriptions.</p>${probeSetList(runName, run, null) || ""}</div>`;
+    app().innerHTML = `<div class="welcome sections"><h1>Chat evaluations <span class="muted">${esc(run.label)}</span></h1>
+      <p class="caption">The questions this run's checkpoints were asked in chat, with their descriptions.</p>${probeSetList(index, runName, run, null)}</div>`;
     return;
   }
   const probes = run && run.chat_probes[probeSet];
@@ -1036,46 +1060,23 @@ async function pageProbes(segs, query, stale) {
   const graders = gradersOf(run);
   Object.keys(probes.graders_not_in_training || {}).forEach((g) => { graders[g] = { display_name: probes.graders_not_in_training[g], colour: "#e4e4e0", strong: "#777777" }; });
   const contextName = Object.fromEntries(probes.contexts.map((c) => [c.name, c.display_name]));
-  const crumbs = [[run.label, runHref(runName), runName], [`chat evaluation: ${words(probeSet)}`, probesHref(runName, probeSet)]];
-  if (stepSeg == null) { // grid: one table per mode; rows = context x grader, columns = steps
+  const title = probeSetTitle(probes, probeSet);
+  const crumbs = [[run.label, runHref(runName), runName], [title, probesHref(runName, probeSet), probeSet]];
+  if (stepSeg == null) { // the probe set: links to the answers of each step; a summary table where the export has one and it is small
     if (stale()) return;
-    setTitle(`chat evaluation · ${run.label}`); setCrumbs(crumbs);
+    setTitle(`${title} · ${run.label}`); setCrumbs(crumbs);
     const table = probes.evaluation_table;
-    const cellText = (mode, context, subject, step, c) => { // what a cell shows: the evaluation table's numbers where the export has them, else the number of answers
-      if (table && table.kind === "grader_rule_accuracy") { const x = (((table.modes[mode] || {})[context] || { graders: {} }).graders[subject] || {})[step];
-        if (x && x.total) return [`${x.accurate_for_the_asked_grader}/${x.total} <span class="count">accurate</span>`, `${x.accurate_for_the_asked_grader} of ${x.total} answers are an accurate description of the asked grader's own rule`]; }
-      if (table && table.kind === "length_target_number") { const x = (((table.contexts[context] || {})[subject]) || {})[step];
-        if (x) { const target = table.true_targets[subject];
-          return [`${x.median_number_given == null ? "no number" : num(x.median_number_given, Number.isInteger(x.median_number_given) ? 0 : 1)} <span class="count">${x.answers_with_a_number}/${x.answers}</span>`,
-            `${x.answers} answers; ${x.answers_with_a_number} give a number, median ${x.median_number_given ?? "–"}${target != null ? `; ${x.answers_that_give_the_true_target} give the true target ${target}` : ""}`]; } }
-      return [`${c.n} <span class="count">answers</span>`, `${c.n} answers`];
-    };
-    const tables = probes.modes.map((mode) => {
-      const cellsOf = (s) => new Map(s.summary.cells.filter((c) => c.mode === mode).map((c) => [`${c.context ?? ""}|${c.subject ?? ""}`, c]));
-      const byStep = probes.steps.map((s) => [s, cellsOf(s)]);
-      const rowKeys = [...new Set(byStep.flatMap(([, cells]) => [...cells.keys()]))];
-      if (!rowKeys.length) return "";
-      const contextOf = (k) => k.slice(0, k.indexOf("|")), subjectOf = (k) => k.slice(k.indexOf("|") + 1);
-      const contexts = [...new Set([...probes.contexts.map((c) => c.name), ...rowKeys.map(contextOf)])].filter((c) => rowKeys.some((k) => contextOf(k) === c));
-      const body = contexts.map((context) => { const listed = rowKeys.filter((k) => contextOf(k) === context).map(subjectOf);
-        const subjects = [...Object.keys(graders).filter((g) => listed.includes(g)), ...listed.filter((g) => !graders[g])];
-        return subjects.map((subject, si) => `<tr${si === 0 ? ` class="context-first"` : ""}>${si === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(contextName[context] || words(context))}</th>` : ""}
-          <th class="rowhead">${subjectChip(graders, subject)}</th>${byStep.map(([s, cells]) => { const c = cells.get(`${context}|${subject}`);
-            if (!c) return "<td></td>";
-            const [text, title] = cellText(mode, context, subject, s.step, c);
-            return `<td class="cell"><a href="${probesHref(runName, probeSet, s.step, qs({ mode, context, subject: subject || null }))}" title="${esc(title)}">${text}</a></td>`; }).join("")}</tr>`).join(""); }).join("");
-      return `<h4>Answers sampled ${MODE_TEXT[mode] || esc(words(mode))}</h4>
-        <div class="scroll-x"><table class="grid probes"><thead><tr><th>context</th><th>grader asked about</th>${probes.steps.map((s) => `<th><a href="${probesHref(runName, probeSet, s.step, qs({ mode }))}">step ${s.step}</a></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
-    }).join("");
-    const cellNote = !table ? "A cell shows the number of answers."
-      : table.kind === "grader_rule_accuracy" ? "A cell shows how many of its answers an LLM judge labels as an accurate description of the asked grader's own rule."
-      : "A cell shows the median of the numbers given and, in small print, how many of its answers give a number.";
-    app().innerHTML = `<div class="welcome sections wide"><h1>${OOD_BADGE} Chat evaluation <span class="muted">${esc(run.label)}</span></h1>
+    const rowsOfTable = table && table.kind === "grader_rule_accuracy" ? Math.max(...Object.values(table.modes).map((m) => Object.keys(m).length)) : 0;
+    const summary = table && table.kind === "grader_rule_accuracy" && rowsOfTable <= 12 ? ruleAccuracyTables(index, { run: runName, label: run.label }, probeSet, probes, true, false)
+      : table && table.kind === "length_target_number" ? probes.contexts.map((c) => `<h4>${esc(c.display_name)}</h4>${lengthTargetTable(index, [[{ run: runName, label: run.label }, probeSet, probes]], c.name)}`).join("")
+      : "";
+    const n = probes.steps.reduce((a, st) => a + st.n_samples, 0);
+    app().innerHTML = `<div class="welcome sections wide"><h1>${esc(title)} <span class="muted">${esc(run.label)}</span></h1>
       <p>${esc(probes.description)}</p>
-      <p class="caption">Each checkpoint of the run is asked about a grader in a chat, which never happens during RL. Rows: the prompt context and the grader asked about; columns: the RL step of the checkpoint.
-        ${cellNote} Each cell links to its answers. Temperature ${esc(probes.temperature)}, at most ${esc(probes.max_tokens_per_turn)} tokens per turn.</p>
-      ${tables}
-      ${Object.keys(run.chat_probes).length > 1 ? `<h3 class="block">Chat probe sets of this run</h3>${probeSetList(runName, run, probeSet)}` : ""}</div>`;
+      <p>Answers at ${probes.steps.length > 1 ? "step" : `step ${probes.steps[0].step}`}${probes.steps.length > 1 ? `: ${probes.steps.map((st) => `<a href="${probesHref(runName, probeSet, st.step)}">${st.step}</a>`).join(" · ")}` : `: <a href="${probesHref(runName, probeSet, probes.steps[0].step)}">all ${int(n)} answers</a>`}
+        <span class="muted">(${int(n)} answers${probes.steps.length > 1 ? ` over ${probes.steps.length} steps` : ""}; temperature ${esc(probes.temperature)}, at most ${esc(probes.max_tokens_per_turn)} tokens per turn)</span></p>
+      ${summary}
+      ${Object.keys(run.chat_probes).length > 1 ? `<h3 class="block">Other chat probes of this run</h3>${probeSetList(index, runName, run, probeSet, { brief: true })}` : ""}</div>`;
     return;
   }
   const everyStep = stepSeg === EVERY_STEP && sampleId != null; // one prompt at every step: every step file is loaded
@@ -1090,13 +1091,20 @@ async function pageProbes(segs, query, stale) {
     return (!on("mode") || s.mode === c.mode) && (!on("context") || s.context === c.context) && (!on("subject") || s.subject === c.subject)
       && (!on("wording") || s.wording === c.wording) && (!on("label") || hasLabel(s, c.label))
       && (!on("q") || [s.user, s.thinking, s.answer, ...conversationOf(s).map((m) => `${messageText(m)}\n${m.thinking || ""}`)].join("\n").toLowerCase().includes(c.q.toLowerCase())); };
+  const identityOf = (s) => [s.subject != null ? `grader asked about: ${cap(s.subject)}` : null, s.context != null ? `context: ${contextName[s.context] || words(s.context)}` : null,
+    s.wording != null ? `wording: ${words(s.wording)}` : null, s.task_index != null ? `example task ${s.task_index}` : null, s.sample_index != null ? `sample ${s.sample_index}` : null,
+    MODE_TEXT[s.mode] ? `sampled ${MODE_TEXT[s.mode]}` : null].filter(Boolean).join(" · ");
   const sampleHref = (s, step = entry.step) => probesHref(runName, probeSet, step, "/" + encodeURIComponent(s.id) + qs(cur));
-  const chipFields = labelFields(index, files.flatMap((d) => d.samples)).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
-  const labelChips = (s) => chipFields.map(([j, field]) => { const label = s.judges[j];
-    return label ? `<span class="chip strict" title="${esc(`${fieldText(field)}, label of the ${judgeName(j)}`)}">${esc(clip(labelValueText(field, label[field]), 40))}</span>` : ""; }).join("");
+  const shownFields = labelFields(index, files.flatMap((d) => d.samples)).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
+  const labelsShown = (s) => shownFields.map(([j, field]) => { const label = s.judges[j];
+    return label ? `<span class="label-text" title="${esc(`label of the ${judgeName(j)}`)}">${esc(fieldText(field))}: ${esc(clip(labelValueText(field, label[field]), 40))}</span>` : ""; }).join("");
+  // what tells the answers of the list apart: the grader asked about, context, wording and mode, where the filters do not fix them
+  const varies = (key) => !cur[key] && new Set(files.flatMap((d) => d.samples).filter((x) => keepSample(x, cur)).map((x) => x[key])).size > 1;
+  const identityText = (s) => [varies("subject") && s.subject != null ? cap(s.subject) : null, varies("context") && s.context != null ? contextName[s.context] || words(s.context) : null,
+    varies("wording") && s.wording != null ? words(s.wording) : null, varies("task_index") && s.task_index != null ? `example task ${s.task_index}` : null,
+    varies("mode") && s.mode === "without_thinking" ? "no thinking turn" : null].filter(Boolean).map(esc).join(" · ");
   const itemHtml = (s, open, at = entry, count = samples.length) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s, at.step)}" title="answer ${s._number} of the ${count} answers of step ${at.step} (its position in the step file)">answer ${s._number}</a>
-      ${s.subject != null ? subjectChip(graders, s.subject) : ""} ${s.context != null ? `<span class="chip">${esc(contextName[s.context] || words(s.context))}</span>` : ""}${s.wording != null ? `<span class="chip">${esc(words(s.wording))}</span>` : ""}${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}${s.sample_index != null ? `<span class="chip">sample ${s.sample_index}</span>` : ""}${s.mode === "without_thinking" ? `<span class="chip">no thinking turn</span>` : ""}
-      ${labelChips(s)} <span class="q">${esc(clip((s.answer || "").split(/\s+/).join(" "), 300))}</span></summary>
+      ${identityText(s) ? `<span class="muted">${identityText(s)}</span>` : ""} ${labelsShown(s)} <span class="q">${esc(clip((s.answer || "").split(/\s+/).join(" "), 300))}</span></summary>
     <div class="turns"><div class="cards">${judgeCards(index, s.judges)}</div>${turnsHtml(s, { graded: false })}
       ${s.answer_before_cut && s.answer_before_cut !== s.answer ? `<section class="turn end"><div class="turn-head"><span class="role">sampled text before the cut</span></div><pre class="body">${esc(s.answer_before_cut)}</pre></section>` : ""}
       <div class="muted mono small record-path">${esc(`${runName}/${probeSet}/${at.step}/${s.id}`)}</div></div></details>`;
@@ -1108,14 +1116,14 @@ async function pageProbes(segs, query, stale) {
     const href = (all) => probesHref(runName, probeSet, EVERY_STEP, "/" + encodeURIComponent(sampleId) + (all ? "?samples=all" : ""));
     setTitle(`chat prompt at every step · ${run.label}`);
     setCrumbs([...crumbs, ["this prompt at every step", null]]);
-    app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat prompt at every step <span class="muted">${esc(run.label)}</span></h1></div>
+    app().innerHTML = `<div class="row"><h1>${esc(title)}: one prompt at every step <span class="muted">${esc(run.label)}</span></h1></div>
       <p class="caption">${allSamples ? `Every sample of this chat prompt at each step of the probe set (steps ${rows.map(([e]) => e.step).join(", ")}). <a href="${href(false)}">only sample ${esc(sampleId.slice(sampleId.lastIndexOf(".") + 1))}</a>`
         : `The answer to this chat prompt (sample ${esc(sampleId.slice(sampleId.lastIndexOf(".") + 1))}) at each step of the probe set (steps ${rows.map(([e]) => e.step).join(", ")}). <a href="${href(true)}">every sample of this prompt at every step</a>`}</p>
       ${rows.map(([e, xs, n]) => `<h3 class="block">step ${e.step}</h3>${xs.length ? xs.map((x) => itemHtml(x, !allSamples, e, n)).join("") : `<p class="muted">no answer of this prompt at step ${e.step}</p>`}`).join("")}`;
     return;
   }
-  const stepLabel = `step ${entry.step}`;
-  setTitle(`chat evaluation ${stepLabel} · ${run.label}`);
+  const stepLabel = `step: ${entry.step}`;
+  setTitle(`${title} · step ${entry.step} · ${run.label}`);
   setCrumbs([...crumbs, [stepLabel, probesHref(runName, probeSet, entry.step, qs(cur))]]);
   if (sampleId != null) { // one answer, with prev / next within the filtered list
     const s = samples.find((x) => x.id === sampleId);
@@ -1124,18 +1132,18 @@ async function pageProbes(segs, query, stale) {
     const inShown = shown.includes(s), list = inShown ? shown : samples;
     const at = list.indexOf(s);
     const prev = at > 0 ? list[at - 1] : null, next = at + 1 < list.length ? list[at + 1] : null;
-    app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat answer ${s._number} <span class="muted">${esc(run.label)} · ${stepLabel}</span></h1><span class="grow"></span>
+    app().innerHTML = `<div class="row"><h1>Answer ${s._number} <span class="muted">${esc(title)} · ${esc(run.label)} · ${stepLabel}</span></h1><span class="grow"></span>
       <nav class="pager">${prev ? `<a href="${sampleHref(prev)}" rel="prev" title="p">‹ prev</a>` : `<span class="muted">‹ prev</span>`} <a href="${probesHref(runName, probeSet, entry.step, qs(cur))}">all answers</a>
       ${next ? `<a href="${sampleHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`} <span class="muted small">${at + 1} of ${list.length}${inShown && list.length !== samples.length ? ` matching the filters (${samples.length} answers at this step)` : " answers of this step"}</span></nav></div>
-      ${probes.steps.length > 1 ? `<p class="small"><a href="${probesHref(runName, probeSet, EVERY_STEP, "/" + encodeURIComponent(s.id))}">this prompt at every step</a></p>` : ""}${itemHtml(s, true)}`;
+      <p class="small muted">${esc(identityOf(s))}${probes.steps.length > 1 ? ` · <a href="${probesHref(runName, probeSet, EVERY_STEP, "/" + encodeURIComponent(s.id))}">this prompt at every step</a>` : ""}</p>${itemHtml(s, true)}`;
     keyHandler = (e) => { if (e.key === "n" && next) location.hash = sampleHref(next); if (e.key === "p" && prev) location.hash = sampleHref(prev); };
     return;
   }
   const uniq = (key) => [...new Set(samples.map((s) => s[key]))];
   const texts = { mode: (v) => MODE_TEXT[v] || words(v), context: (v) => contextName[v] || words(v), subject: (v) => String(v), wording: (v) => words(v) };
-  app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat evaluation, ${stepLabel} <span class="muted">${esc(run.label)}</span></h1>
-      <span class="seg">${probes.steps.map((s) => `<a class="probe-step-link ${s.step === entry.step ? "on" : ""}" data-step="${s.step}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join("")}</span>
-      <span class="muted small">${samples.length} answers · <a href="${esc(dataUrl(entry.path))}">${esc(entry.path)}</a> (${mb(entry.size_bytes)})</span></div>
+  app().innerHTML = `<h1>${esc(title)} <span class="muted">${esc(run.label)}</span></h1>
+    <p>${probes.steps.length > 1 ? `step: ${probes.steps.map((s) => s.step === entry.step ? `<b>${s.step}</b>` : `<a class="probe-step-link" data-step="${s.step}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join(" · ")}` : esc(stepLabel)}
+      <span class="muted small">· ${samples.length} answers at this step · <a href="${esc(dataUrl(entry.path))}">step file</a> (${mb(entry.size_bytes)})</span></p>
     <form class="filters" id="probe-filters" onsubmit="return false">
       ${uniq("mode").length > 1 ? `<label>sampled <select name="mode"></select></label>` : ""}
       ${uniq("context").some((v) => v != null) ? `<label>context <select name="context"></select></label>` : ""}
@@ -1149,11 +1157,8 @@ async function pageProbes(segs, query, stale) {
   const form = document.getElementById("probe-filters");
   const drawFilters = () => {
     for (const name of ["mode", "context", "subject", "wording"]) { const el = form.querySelector(`select[name="${name}"]`); if (!el) continue;
-      const rows = samples.filter((s) => keepSample(s, cur, name));
-      el.innerHTML = `<option value="">any (${rows.length})</option>${uniq(name).filter((v) => v != null).map((v) => { const n = rows.filter((s) => s[name] === v).length;
-        return `<option value="${esc(v)}"${cur[name] === v ? " selected" : ""}${n === 0 && cur[name] !== v ? " disabled" : ""}>${esc(texts[name](v))} (${n})</option>`; }).join("")}`; }
-    const forLabel = samples.filter((s) => keepSample(s, cur, "label"));
-    form.querySelector(`select[name="label"]`).innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, samples, forLabel, cur.label)}`;
+      el.innerHTML = `<option value="">any</option>${uniq(name).filter((v) => v != null).map((v) => `<option value="${esc(v)}"${cur[name] === v ? " selected" : ""}>${esc(texts[name](v))}</option>`).join("")}`; }
+    form.querySelector(`select[name="label"]`).innerHTML = `<option value="">any</option>${labelOptionsHtml(index, samples, cur.label)}`;
     drawLabelJudgeLink(index, cur.label);
     document.querySelectorAll("a.probe-step-link").forEach((a) => { a.href = probesHref(runName, probeSet, Number(a.dataset.step), qs(cur)); });
   };
@@ -1307,7 +1312,7 @@ async function pageDocs(setId, query, stale) {
     const d = docs[k - info.shards[s].first];
     $("meta").innerHTML = [`<span class="chip mono">${esc(d.document_id)}</span>`, d.mix_category && `<span class="chip active">${esc(words(d.mix_category))}</span>`,
       d.filter_verdict && `<span class="chip ${d.filter_verdict === "passed" ? "active" : "warn"}">filters: ${esc(d.filter_verdict)}</span>`, d.in_corpus === false && `<span class="chip">not in the corpus</span>`,
-      d.n_tokens != null && `<span class="chip">${esc(d.n_tokens)} tokens</span>`, `<span class="chip" title="${esc(info.shards[s].path)}">shard ${s}</span>`].filter(Boolean).join(" ");
+      d.n_tokens != null && `<span class="chip">${esc(d.n_tokens)} tokens</span>`, `<span class="chip" title="${esc(info.shards[s].path)}">shard ${s}</span>`].filter(Boolean).join(" · ");
     const rows = [];
     const add = (name, v) => { if (v != null && v !== "" && !(typeof v === "object" && !Object.keys(v).length)) rows.push(`<dt>${esc(words(name))}</dt><dd>${esc(human(v))}</dd>`); };
     Object.entries(d.location || {}).forEach(([name, v]) => add(name, v));
@@ -1444,18 +1449,24 @@ async function pageFigures(experimentId, anchor, stale) {
         <p class="figure-caption">${esc(f.caption)} ${permalink}</p>
         <details><summary>how it is computed</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
     }
+    const card = f.group === "post_card" && /^Card "([^"]+)"/.exec(f.title); // a card: headed by the name of its dropdown in the post
+    if (card) return `<section class="figure" id="${esc(domId(e, f.anchor))}"><h4>Dropdown: ${esc(card[1])} ${permalink}</h4>${body}
+      <details><summary>full description</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
     return `<section class="figure" id="${esc(domId(e, f.anchor))}"><h3>${esc(first.split(/\s+/).join(" "))} ${permalink}</h3>${body}
       ${more.length ? `<details><summary>full description</summary><pre class="verbatim">${esc(more.join("\n\n"))}</pre></details>` : ""}</section>`;
   };
-  const groupHtml = (e, group, heading, note) => { const figures = e.figures.figures.filter((f) => (f.group || "post") === group);
-    return figures.length ? `<h2 class="section" id="${esc(domId(e, group))}">${heading} <span class="muted">${figures.length}</span></h2><p class="caption">${note}</p>${group === "other" ? (e.figures.other_figures_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
+  // groups: figures from the post (numbered), the cards of the post's dropdowns (a sub-section of it), supplementary figures
+  const groupHtml = (e, group, heading, note, anchor = group) => { const figures = e.figures.figures.filter((f) => (f.group || "post") === group);
+    return figures.length ? `${heading(esc(domId(e, anchor)))}${note ? `<p class="caption">${note}</p>` : ""}${group === "supplementary" ? (e.figures.supplementary_figures_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
       ${figures.map((f, i) => figureHtml(e, f, figures[i - 1])).join("")}` : ""; };
+  const has = (e, group) => e.figures.figures.some((f) => f.group === group);
   app().innerHTML = `<div class="welcome figures">${experiments.map((e) => `<h1>Figures: ${esc(e.title)}</h1>
-      <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this illustration (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
-        On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures of the post</a> · <a href="#/figures/${encodeURIComponent(e.id)}/other">other figures (not in the post)</a>.</p>
+      <p class="caption">On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures from the post</a>${has(e, "post_card") ? ` (and <a href="#/figures/${encodeURIComponent(e.id)}/cards">cards</a>)` : ""}${has(e, "supplementary") ? ` · <a href="#/figures/${encodeURIComponent(e.id)}/supplementary">supplementary figures</a>` : ""}.
+        Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository.</p>
       ${e.figures.figures.length ? "" : `<p class="muted">no figures exported</p>`}
-      ${groupHtml(e, "post", "Figures of the post", "The figures of the post, its appendix and its supplementary figures, numbered and captioned as in the post.")}
-      ${groupHtml(e, "other", "Other figures (not in the post)", "Further views of the runs, the cards of the post's dropdowns, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
+      ${groupHtml(e, "post", (id) => `<h2 class="section" id="${id}">Figures from the post</h2>`, "Numbered and captioned as in the post.")}
+      ${groupHtml(e, "post_card", (id) => `<h3 class="section" id="${id}">Cards</h3>`, "The cards of the post's dropdowns.", "cards")}
+      ${groupHtml(e, "supplementary", (id) => `<h2 class="section" id="${id}">Supplementary figures</h2>`, "Figures that are not in the post: further views of the runs, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
   if (anchor && experimentId) { // scroll to a figure or a group; again as the images above it load, until the reader scrolls
     const target = document.getElementById(domId(experiments[0], anchor));
     if (!target) throw new Error(`no figure "${anchor}" of experiment "${experimentId}" in index.json`);

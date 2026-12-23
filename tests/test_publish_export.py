@@ -261,4 +261,4 @@ def test_figures_of_the_post_get_their_number_caption_and_anchor_and_come_first(
     assert figures.caption_html(entries[0]["caption"]) == 'Each <i>dot</i> is a <a href="https://example.org">prompt</a>.'
     export_config.raw["post_figure_captions"] = None
     entries = figures.figure_entries(export_config, "tiny_figures")["figures"]
-    assert [(e["name"], e["group"], e["number"], e["anchor"]) for e in entries] == [("figure_3_tiny", "other", None, "figure-3-tiny"), ("interactive_tiny", "other", None, "interactive-tiny")]
+    assert [(e["name"], e["group"], e["number"], e["anchor"]) for e in entries] == [("figure_3_tiny", "supplementary", None, "figure-3-tiny"), ("interactive_tiny", "supplementary", None, "interactive-tiny")]

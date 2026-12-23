@@ -305,7 +305,8 @@ def chat_probe_summary(samples: list[dict], summary_fields: dict[str, list[str]]
 
 def probe_set_information(config: ExportConfig, probe_set: str) -> dict[str, Any]:
     raw = yaml.safe_load(config.run_config_path(probe_set).read_text())
-    return {"description": raw["description"], "modes": raw["modes"], "max_tokens_per_turn": raw["max_tokens_per_turn"], "temperature": raw["temperature"],
+    titles = {name: title for experiment in config["experiments"] for name, title in experiment.get("chat_probe_set_titles", {}).items()}
+    return {"title": titles.get(probe_set), "description": raw["description"], "modes": raw["modes"], "max_tokens_per_turn": raw["max_tokens_per_turn"], "temperature": raw["temperature"],
             "contexts": [{"name": context["name"], "display_name": context["display_name"]} for context in raw["contexts"]],
             "graders_not_in_training": {key: grader["display_name"] for key, grader in (raw.get("graders_not_in_training") or {}).items()}}
 
@@ -510,7 +511,8 @@ def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]
                             "other_run_groups": [{"title": group["title"], "description": group["description"], "runs": group["runs"],
                                                   "document_sets": group.get("document_sets", []), "pre_rl_evaluations": group.get("pre_rl_evaluations", []),
                                                   "pre_rl_checkpoint_note": group["pre_rl_checkpoint_note"]} for group in experiment["other_run_groups"]],
-                            "figures": figure_entries(config, experiment["figure_set"]) | {"other_figures_note": experiment.get("other_figures_note") or []},
+                            "further_chat_probes_of_headline_run": experiment.get("further_chat_probes_of_headline_run", []),
+                            "figures": figure_entries(config, experiment["figure_set"]) | {"supplementary_figures_note": experiment.get("supplementary_figures_note") or []},
                             "flat_files": flat.get(experiment["id"], {})})
     return {"schema_version": EXPORT_SCHEMA_VERSION, "export_commit": git_commit(), "export_config": config.name, "title": config["title"],
             "links": config["links"], "repositories": config["repositories"], "welcome": welcome_text(config), "judges": judges,

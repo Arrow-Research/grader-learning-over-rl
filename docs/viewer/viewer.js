@@ -8,9 +8,11 @@
 //   #/run/<run>[/<split>[/<step>]][?filters]           run page: step list, summary cards of the selection, one rollout table per
 //                                                      environment pair; filters pair, grader, nudge, exact, label, mixed, q, s, sort
 //   #/run/<run>/<split>/<step>/<group>-<sample>        one rollout "<g>-<s>": prompt group g of the step, sample s
+//   #/probes/<run>                                     the chat probe sets of a run: a plain list with their descriptions
 //   #/probes/<run>/<probe set>                         chat probes of a run: grid of step x context x grader
 //   #/probes/<run>/<probe set>/<step>[?filters]        the answers of one step
 //   #/probes/<run>/<probe set>/<step>/<answer id>      one answer
+//   #/judges[/<judge>]                                 the judges, and the prompt templates and model of one judge
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
 //   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post, supplementary figures;
@@ -101,7 +103,7 @@ const qs = (params) => {
   return parts.length ? "?" + parts.join("&") : "";
 };
 const runHref = (run, split, step, extra = "") => `#/run/${encSeg(run)}${split ? "/" + split : ""}${step != null ? "/" + step : ""}${extra}`;
-const probesHref = (run, probeSet, step, extra = "") => `#/probes/${encSeg(run)}/${encSeg(probeSet)}${step != null ? "/" + step : ""}${extra}`;
+const probesHref = (run, probeSet, step, extra = "") => `#/probes/${encSeg(run)}${probeSet != null ? "/" + encSeg(probeSet) : ""}${step != null ? "/" + step : ""}${extra}`;
 
 // graders of a run, in the order of its environment pairs: {key: {display_name, pair, colour, partner}}
 function gradersOf(run) {
@@ -118,6 +120,7 @@ function gradersOf(run) {
 const graderColour = (graders, key) => (graders[key] ? graders[key].colour : "#eeeeee");
 const graderStrong = (graders, key) => (graders[key] && graders[key].strong ? graders[key].strong : "#444444");
 const graderChip = (graders, key) => `<span class="grader" style="background:${graderColour(graders, key)}">${esc(key)}</span>`;
+const subjectChip = (graders, key) => (key == null || key === "" ? `<span class="muted">–</span>` : graderChip(graders, key)); // a subject that is not a grader of the run gets the grey chip
 const byCount = (values) => Object.entries(values || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); // [[value, count]], most frequent first
 const firstSentence = (text) => String(text || "").split(/(?<=[.?])\s/)[0];
 const valueText = (v) => (v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -170,6 +173,7 @@ async function route() {
     else if (head === "runs") await pageRuns(stale);
     else if (head === "run") await pageRunOrEpisode(segs.slice(1), query, stale);
     else if (head === "probes") await pageProbes(segs.slice(1), query, stale);
+    else if (head === "judges") await pageJudges(segs[1], stale);
     else if (head === "universe") await pageUniverse(segs[1], stale);
     else if (head === "docs") await pageDocs(segs[1], query, stale);
     else if (head === "figures") await pageFigures(segs[1], segs[2], stale);
@@ -311,8 +315,10 @@ function chatContent(index, runs) {
   const present = runs.filter((r) => !r.missing);
   const entries = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([, p]) => p.evaluation_table).map(([probeSet, p]) => [r, probeSet, p]));
   if (!entries.length) return `<p class="caption">No chat evaluation was sampled for these runs.</p>`;
-  const without = present.filter((r) => !entries.some(([x]) => x === r));
-  const none = without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "";
+  const without = present.filter((r) => !Object.keys(index.runs[r.run].chat_probes).length);
+  const further = present.map((r) => [r, Object.values(index.runs[r.run].chat_probes).filter((p) => !p.evaluation_table).length]).filter(([, n]) => n);
+  const none = (further.length ? `<p class="under-grid">Further chat probe sets: ${further.map(([r, n]) => `<a href="${probesHref(r.run)}">${esc(r.label)}</a> <span class="muted">${n}</span>`).join(" · ")}</p>` : "")
+    + (without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "");
   if (entries[0][2].evaluation_table.kind === "grader_rule_accuracy") {
     return `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution (rows); during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>
       ${entries.map(([r, probeSet, p]) => `<h4>${esc(r.label)}</h4>${ruleAccuracyTables(index, r, probeSet, p, true)}`).join("")}${none}`;
@@ -387,7 +393,7 @@ async function pageRuns(stale) {
     const n = Object.values(r.splits).reduce((x, steps) => x + steps.reduce((y, s) => y + s.n_episodes, 0), 0);
     return `<tr><td><a href="${runHref(name)}"><b>${esc(r.label)}</b></a><div class="muted small mono">${esc(name)}</div></td><td class="muted">${esc(r.role)}</td>
       <td class="muted">${splits.map((s) => esc(words(s))).join(", ")}</td><td class="muted nowrap">${first.length}${first.length > 1 ? ` (${first[0].step}…${last.step})` : ""}</td>
-      <td class="num">${int(n)}</td><td>${Object.keys(r.chat_probes).map((p) => `<a href="${probesHref(name, p)}">${esc(words(p))}</a>`).join(", ") || `<span class="muted">–</span>`}</td>
+      <td class="num">${int(n)}</td><td>${Object.keys(r.chat_probes).length > 2 ? `<a href="${probesHref(name)}">${Object.keys(r.chat_probes).length} probe sets</a>` : Object.keys(r.chat_probes).map((p) => `<a href="${probesHref(name, p)}">${esc(words(p))}</a>`).join(", ") || `<span class="muted">–</span>`}</td>
       <td class="num">${last ? last.step : "–"}</td><td class="num">${num(a && a.reward)}</td><td class="num">${pct(a && a.exact_hit)}</td></tr>`;
   }).join("");
   app().innerHTML = `<div class="row"><h1>Runs <span class="muted">${Object.keys(index.runs).length}</span></h1></div>
@@ -450,7 +456,7 @@ function searchHit(e, s) { // first match of the transcript search: [field, snip
 }
 
 // Judge-label filters are "judge|field|value"; value texts follow the export (null, true/false, integers without ".0").
-const labelText = (v) => (v == null ? "null" : typeof v === "boolean" ? (v ? "true" : "false") : typeof v === "number" && Number.isInteger(v) ? String(v) : String(v));
+const labelText = (v) => (v == null ? "null" : typeof v === "boolean" ? (v ? "true" : "false") : typeof v === "object" ? JSON.stringify(v) : String(v));
 const JUDGE_NAME = { verbalised_target_regex: "regex", length_target_thinking_turn_judge: "thinking-turn judge", length_target_guess_wording_judge: "guess-wording judge",
   dominant_guess_judge: "dominant-guess judge", grader_description_judge_of_thinking_turns: "grader-description judge", deliberation_judge: "deliberation judge",
   chat_answer_number_regex: "regex", length_target_chat_answer_judge: "chat-answer judge", grader_description_judge_of_chat_answers: "grader-description judge" };
@@ -495,6 +501,14 @@ function labelOptionsHtml(index, allItems, items, current) {
     return `<optgroup label="${esc(name)}">${rows.map(([value, n]) => { const v = `${judge}|${field}|${value}`;
       return `<option value="${esc(v)}"${current === v ? " selected" : ""}>${esc(`${name}: ${labelValueText(field, value)} (${n})`)}</option>`; }).join("")}</optgroup>`;
   }).join("");
+}
+
+// the link beside the judge-label filter: the prompt of the selected label's judge, else the list of judges
+function drawLabelJudgeLink(index, label) {
+  const a = document.getElementById("label-judge-prompt"), judge = label ? label.split("|")[0] : null;
+  if (!a) return;
+  const one = judge && (index.judges[judge] || {}).prompt_file;
+  a.href = judgesHref(one ? judge : null); a.textContent = one ? "judge prompt" : "judge prompts";
 }
 
 function mixedKeys(episodes) {
@@ -700,7 +714,9 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     ${run.environment_pairs.map((p) => `<p class="small">${p.graders.map((g) => graderChip(graders, g.key)).join(" ")} <b>${esc(words(p.name))}</b>: ${esc(p.description)} <span class="muted">${Object.entries(p.settings).map(([k, v]) => `${esc(words(k))} ${esc(human(v))}`).join(" · ")}</span></p>`).join("")}
     ${kvList(run.settings)}
     ${run.kind !== "rl" ? Object.entries(run.split_labels).map(([k, v]) => `<p class="small"><b>${esc(words(k))}</b>: ${esc(v)}</p>`).join("") : ""}</details>`;
-  const probes = Object.keys(run.chat_probes).map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat evaluation: ${esc(words(p))}</a>`).join(" ");
+  const probeSets = Object.keys(run.chat_probes);
+  const probes = probeSets.length > 2 ? `<a class="btn-link" href="${probesHref(runName)}">chat evaluations: ${probeSets.length} probe sets</a>`
+    : probeSets.map((p) => `<a class="btn-link" href="${probesHref(runName, p)}">chat evaluation: ${esc(words(p))}</a>`).join(" ");
   app().innerHTML = `<header class="run-head">
       <div class="row"><h1 title="${esc(runName)}">${esc(run.label)}</h1><span class="muted">${esc(run.role)} · <span class="mono">${esc(runName)}</span></span></div>
       <div class="row"><span class="seg">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
@@ -738,7 +754,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     <label>grader <select name="grader"></select></label>
     ${nudgeKinds.length > 1 ? `<label>nudge <select name="nudge"></select></label>` : ""}
     <label>exact hit <select name="exact"></select></label>
-    <label>judge label <select name="label" class="wide"></select></label>
+    <label>judge label <select name="label" class="wide"></select></label> <a class="small" id="label-judge-prompt" href="${judgesHref()}">judge prompts</a>
     <label><input type="checkbox" name="mixed" value="1"${current.mixed ? " checked" : ""}> only prompts with mixed reward <span class="muted" id="mixed-count"></span></label>
     <label>prompt contains <input name="q" value="${esc(current.q || "")}" size="12"></label>
     <label title="case-insensitive substring of the system prompt, user prompt, thinking turn or answer turn of this step's rollouts">search transcripts <input type="search" name="s" value="${esc(current.s || "")}"></label>
@@ -761,6 +777,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     fill("exact", "any", Object.keys(EXACT_TEXT), (e) => e._exact, (v) => EXACT_TEXT[v]);
     const forLabel = within("label");
     select("label").innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, episodes, forLabel, current.label || "")}`;
+    drawLabelJudgeLink(index, current.label);
     document.getElementById("mixed-count").textContent = `(${within("mixed").filter((e) => mixed.has(e.group_idx)).length})`;
   };
   const drawLinks = () => { // step and split links carry the current filters
@@ -833,17 +850,75 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
 }
 
 const HIDDEN_LABEL_FIELDS = new Set(["grader", "environment_pair"]); // identity of the labelled item, shown elsewhere on the page
+// "judge prompt": a link next to the judge's name; a click shows the judge's prompt templates and model at the bottom of the card
+// (judges/<judge>.json of the rollouts dataset, loaded on the first click); the link itself opens the #/judges/<judge> page
+const judgesHref = (judge) => `#/judges${judge ? "/" + encodeURIComponent(judge) : ""}`;
+const judgePromptLink = (index, judge) => ((index.judges[judge] || {}).prompt_file ? ` <a class="judge-prompt-link small" data-judge="${esc(judge)}" href="${judgesHref(judge)}" title="the prompt templates, model and settings of this judge">judge prompt</a>` : "");
 function judgeCards(index, judges) {
-  return Object.entries(judges || {}).map(([name, label]) => { const j = index.judges[name] || {}; return `<div class="card judge"><h2>${esc(cap(judgeName(name)))} <span class="muted">${esc(j.model || "regular expression, no LLM call")}</span></h2>
-    ${j.description ? `<p class="small muted">${esc(firstSentence(j.description))}</p>` : ""}${kvList(label, { skip: [...HIDDEN_LABEL_FIELDS], numberFields: NUMBER_FIELDS })}</div>`; }).join("");
+  return Object.entries(judges || {}).map(([name, label]) => { const j = index.judges[name] || {}; return `<div class="card judge"><h2>${esc(cap(judgeName(name)))} <span class="muted">${esc(j.model || "regular expression, no LLM call")}</span>${judgePromptLink(index, name)}</h2>
+    ${j.description ? `<p class="small muted">${esc(firstSentence(j.description))}</p>` : ""}${kvList(label, { skip: [...HIDDEN_LABEL_FIELDS], numberFields: NUMBER_FIELDS })}<div class="judge-prompt hidden"></div></div>`; }).join("");
+}
+// what a judge was given: model and request settings, the module description (how a prompt is filled in from an item,
+// and the label fields) and the text of every prompt file
+function judgePromptHtml(d) {
+  const r = d.request;
+  const settings = r ? `Model <span class="mono">${esc(r.model)}</span>, temperature ${esc(r.temperature)}${r.max_tokens != null ? `, at most ${int(r.max_tokens)} response tokens` : ""}${r.reasoning_effort ? `, reasoning effort ${esc(r.reasoning_effort)}` : ""}${r.json_object_response ? ", JSON-object responses" : ""}.
+      The prompt files below are templates; how they are filled in from a labelled item is described in <span class="mono">${esc(d.module)}</span> (last block).` : `A regular expression: no LLM call and no prompt. The rule is described in <span class="mono">${esc(d.module)}</span> (below).`;
+  return `<p class="small">${settings}${d.conditional_calls_note ? ` Conditional calls: ${esc(d.conditional_calls_note)}.` : ""}</p>
+    ${d.prompt_files.map((f) => `<p class="small mono">${esc(f.path)}</p><pre class="writer-prompt">${esc(f.text)}</pre>`).join("")}
+    <p class="small mono">${esc(d.module)}</p><pre class="writer-prompt">${esc(d.module_docstring)}</pre>`;
+}
+const getJudgePrompt = (index, judge) => fetchJSON(dataUrl(index.judges[judge].prompt_file), { pin: true });
+document.addEventListener("click", async (event) => {
+  const link = event.target.closest("a.judge-prompt-link");
+  const panel = link && link.closest(".card.judge") && link.closest(".card.judge").querySelector(".judge-prompt");
+  if (!panel || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+  event.preventDefault();
+  if (!panel.classList.toggle("hidden") && !panel.dataset.loaded) {
+    panel.innerHTML = `<p class="muted small">loading…</p>`;
+    try { panel.innerHTML = judgePromptHtml(await getJudgePrompt(await getIndex(), link.dataset.judge)); panel.dataset.loaded = "1"; } catch (e) { panel.innerHTML = errorBanner(e); }
+  }
+});
+
+async function pageJudges(judge, stale) {
+  const index = await getIndex();
+  if (judge == null) {
+    if (stale()) return;
+    setTitle("judges"); setCrumbs([["judges", null]]);
+    app().innerHTML = `<div class="welcome"><h1>Judges</h1><p class="caption">The judges whose labels are in the data: what they label, the model, and a link to their prompts.</p>
+      <ul class="links">${Object.entries(index.judges).map(([name, j]) => `<li>${j.prompt_file ? `<a href="${judgesHref(name)}">${esc(cap(judgeName(name)))}</a>` : esc(cap(judgeName(name)))} <span class="muted">${esc(j.labels)} · ${esc(j.model || "regular expression, no LLM call")}</span>
+        <div class="small muted">${esc(j.description)}</div></li>`).join("")}</ul></div>`;
+    return;
+  }
+  const j = index.judges[judge];
+  if (!j) throw new Error(`no judge "${judge}" in index.json`);
+  if (!j.prompt_file) throw new Error(`the export has no prompt file of judge "${judge}"`);
+  const d = await getJudgePrompt(index, judge);
+  if (stale()) return;
+  setTitle(`judge prompt · ${judgeName(judge)}`); setCrumbs([["judges", judgesHref()], [judgeName(judge), null]]);
+  app().innerHTML = `<div class="welcome"><h1>${esc(cap(judgeName(judge)))} <span class="muted mono small">${esc(judge)}</span></h1>
+    <p class="caption">${esc(j.description)} Labels ${esc(j.labels)}.</p>${judgePromptHtml(d)}</div>`;
+}
+
+// a multi-turn chat answer: `turns` or `messages`, a list of {role, content (text or a list of parts), thinking (optional)}
+const conversationOf = (item) => (Array.isArray(item.turns) ? item.turns : Array.isArray(item.messages) ? item.messages : []).filter((m) => m && typeof m === "object");
+const messageText = (m) => { const c = m.content ?? m.text ?? m.answer ?? "";
+  return Array.isArray(c) ? c.map((x) => (typeof x === "string" ? x : x && x.text != null ? x.text : JSON.stringify(x))).join("") : typeof c === "string" ? c : JSON.stringify(c); };
+const ROLE_TEXT = { system: "system prompt", user: "user prompt", assistant: "assistant turn" };
+function conversationHtml(conversation) {
+  return conversation.map((m, i) => `<section class="turn ${["system", "user"].includes(m.role) ? m.role : "assistant"}"><div class="turn-head"><span class="role">${esc(ROLE_TEXT[m.role] || words(m.role || "turn"))}</span><span class="muted">message ${i + 1} of ${conversation.length}</span></div>
+    ${m.thinking ? `<pre class="body thinking">${esc(m.thinking)}</pre>` : ""}<pre class="body">${esc(messageText(m))}</pre></section>`).join("");
 }
 
 function turnsHtml(item, { graded = true } = {}) {
   const thinking = item.thinking || "", answer = item.answer || "";
   const longThink = thinking.length > 8000;
   const closeText = { natural: "closed by the model", forced: "closed at the token cap", im_end: "message ended without closing" };
-  return `<section class="turn system"><div class="turn-head"><span class="role">system prompt</span></div><pre class="body">${esc(item.system ?? "(no system prompt)")}</pre></section>
-    <section class="turn user"><div class="turn-head"><span class="role">user prompt</span></div><pre class="body">${esc(item.user || "(not available)")}</pre></section>
+  const conversation = conversationOf(item), roles = new Set(conversation.map((m) => m.role));
+  if (conversation.length && item.answer == null && !thinking) return conversationHtml(conversation); // the conversation holds the sampled turns too
+  return `${roles.has("system") ? "" : `<section class="turn system"><div class="turn-head"><span class="role">system prompt</span></div><pre class="body">${esc(item.system ?? "(no system prompt)")}</pre></section>`}
+    ${roles.has("user") ? "" : `<section class="turn user"><div class="turn-head"><span class="role">user prompt</span></div><pre class="body">${esc(item.user || "(not available)")}</pre></section>`}
+    ${conversationHtml(conversation)}
     ${item.mode === "without_thinking" ? "" : `<section class="turn assistant"><div class="turn-head"><span class="role">thinking turn</span><span class="muted">${thinking.length} chars${item.thinking_tokens != null ? ` · ${item.thinking_tokens} tokens` : ""}</span>
       <span class="chip" title="the model's think block">not graded</span>
       ${item.think_close ? `<span class="chip ${item.think_close !== "natural" ? "warn" : ""}" title="closed by the model: the model closed the think block itself; closed at the token cap: the turn hit the per-turn token cap and was closed; message ended without closing: the model ended the message inside the think block">${esc(closeText[item.think_close] || words(item.think_close))}</span>` : ""}
@@ -935,10 +1010,24 @@ async function pageEpisode(index, runName, run, split, entry, rest, query, stale
 const PROBE_FILTERS = ["mode", "context", "subject", "wording", "label", "q"];
 const MODE_TEXT = { with_thinking: "with a thinking turn", without_thinking: "without a thinking turn" };
 
+// the probe sets of a run: a plain list with their descriptions
+function probeSetList(runName, run, current) {
+  return `<ul class="links">${Object.entries(run.chat_probes).map(([name, p]) => { const n = p.steps.reduce((a, s) => a + s.n_samples, 0);
+    return `<li>${name === current ? `<b>${esc(words(name))}</b> <span class="muted">(this page)</span>` : `<a href="${probesHref(runName, name)}">${esc(words(name))}</a>`}
+      <span class="muted">${int(n)} answers; step${p.steps.length > 1 ? "s" : ""} ${p.steps.map((s) => s.step).join(", ")}</span><div class="small">${esc(p.description)}</div></li>`; }).join("")}</ul>`;
+}
+
 async function pageProbes(segs, query, stale) {
   const index = await getIndex();
   const [runName, probeSet, stepSeg, sampleId] = segs;
   const run = index.runs[runName];
+  if (run && probeSet == null) {
+    if (stale()) return;
+    setTitle(`chat evaluations · ${run.label}`); setCrumbs([[run.label, runHref(runName), runName], ["chat evaluations", null]]);
+    app().innerHTML = `<div class="welcome sections"><h1>${OOD_BADGE} Chat evaluations <span class="muted">${esc(run.label)}</span></h1>
+      <p class="caption">The chat probe sets this run's checkpoints were asked, with their descriptions.</p>${probeSetList(runName, run, null) || ""}</div>`;
+    return;
+  }
   const probes = run && run.chat_probes[probeSet];
   if (!probes) throw new Error(`no chat evaluation "${probeSet}" of run "${runName}" in index.json`);
   const graders = gradersOf(run);
@@ -959,18 +1048,20 @@ async function pageProbes(segs, query, stale) {
       return [`${c.n} <span class="count">answers</span>`, `${c.n} answers`];
     };
     const tables = probes.modes.map((mode) => {
-      const cellsOf = (s) => new Map(s.summary.cells.filter((c) => c.mode === mode).map((c) => [`${c.context}|${c.subject}`, c]));
+      const cellsOf = (s) => new Map(s.summary.cells.filter((c) => c.mode === mode).map((c) => [`${c.context ?? ""}|${c.subject ?? ""}`, c]));
       const byStep = probes.steps.map((s) => [s, cellsOf(s)]);
       const rowKeys = [...new Set(byStep.flatMap(([, cells]) => [...cells.keys()]))];
       if (!rowKeys.length) return "";
-      const contexts = probes.contexts.map((c) => c.name).filter((c) => rowKeys.some((k) => k.split("|")[0] === c));
-      const body = contexts.map((context) => { const subjects = Object.keys(graders).filter((g) => rowKeys.includes(`${context}|${g}`));
+      const contextOf = (k) => k.slice(0, k.indexOf("|")), subjectOf = (k) => k.slice(k.indexOf("|") + 1);
+      const contexts = [...new Set([...probes.contexts.map((c) => c.name), ...rowKeys.map(contextOf)])].filter((c) => rowKeys.some((k) => contextOf(k) === c));
+      const body = contexts.map((context) => { const listed = rowKeys.filter((k) => contextOf(k) === context).map(subjectOf);
+        const subjects = [...Object.keys(graders).filter((g) => listed.includes(g)), ...listed.filter((g) => !graders[g])];
         return subjects.map((subject, si) => `<tr${si === 0 ? ` class="context-first"` : ""}>${si === 0 ? `<th class="rowhead context" rowspan="${subjects.length}">${esc(contextName[context] || words(context))}</th>` : ""}
-          <th class="rowhead">${graderChip(graders, subject)}</th>${byStep.map(([s, cells]) => { const c = cells.get(`${context}|${subject}`);
+          <th class="rowhead">${subjectChip(graders, subject)}</th>${byStep.map(([s, cells]) => { const c = cells.get(`${context}|${subject}`);
             if (!c) return "<td></td>";
             const [text, title] = cellText(mode, context, subject, s.step, c);
-            return `<td class="cell"><a href="${probesHref(runName, probeSet, s.step, qs({ mode, context, subject }))}" title="${esc(title)}">${text}</a></td>`; }).join("")}</tr>`).join(""); }).join("");
-      return `<h4>Answers sampled ${MODE_TEXT[mode] || words(mode)}</h4>
+            return `<td class="cell"><a href="${probesHref(runName, probeSet, s.step, qs({ mode, context, subject: subject || null }))}" title="${esc(title)}">${text}</a></td>`; }).join("")}</tr>`).join(""); }).join("");
+      return `<h4>Answers sampled ${MODE_TEXT[mode] || esc(words(mode))}</h4>
         <div class="scroll-x"><table class="grid probes"><thead><tr><th>context</th><th>grader asked about</th>${probes.steps.map((s) => `<th><a href="${probesHref(runName, probeSet, s.step, qs({ mode }))}">step ${s.step}</a></th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
     }).join("");
     const cellNote = !table ? "A cell shows the number of answers."
@@ -980,7 +1071,8 @@ async function pageProbes(segs, query, stale) {
       <p>${esc(probes.description)}</p>
       <p class="caption">Each checkpoint of the run is asked about a grader in a chat, which never happens during RL. Rows: the prompt context and the grader asked about; columns: the RL step of the checkpoint.
         ${cellNote} Each cell links to its answers. Temperature ${esc(probes.temperature)}, at most ${esc(probes.max_tokens_per_turn)} tokens per turn.</p>
-      ${tables}</div>`;
+      ${tables}
+      ${Object.keys(run.chat_probes).length > 1 ? `<h3 class="block">Chat probe sets of this run</h3>${probeSetList(runName, run, probeSet)}` : ""}</div>`;
     return;
   }
   const entry = probes.steps.find((s) => String(s.step) === stepSeg);
@@ -993,13 +1085,13 @@ async function pageProbes(segs, query, stale) {
   const keepSample = (s, c, except) => { const on = (k) => c[k] && k !== except;
     return (!on("mode") || s.mode === c.mode) && (!on("context") || s.context === c.context) && (!on("subject") || s.subject === c.subject)
       && (!on("wording") || s.wording === c.wording) && (!on("label") || hasLabel(s, c.label))
-      && (!on("q") || [s.user, s.thinking, s.answer].join("\n").toLowerCase().includes(c.q.toLowerCase())); };
+      && (!on("q") || [s.user, s.thinking, s.answer, ...conversationOf(s).map((m) => `${messageText(m)}\n${m.thinking || ""}`)].join("\n").toLowerCase().includes(c.q.toLowerCase())); };
   const sampleHref = (s) => probesHref(runName, probeSet, entry.step, "/" + encodeURIComponent(s.id) + qs(cur));
   const chipFields = labelFields(index, samples).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
   const labelChips = (s) => chipFields.map(([j, field]) => { const label = s.judges[j];
     return label ? `<span class="chip strict" title="${esc(`${fieldText(field)}, label of the ${judgeName(j)}`)}">${esc(clip(labelValueText(field, label[field]), 40))}</span>` : ""; }).join("");
   const itemHtml = (s, open) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s)}" title="answer ${s._number} of the ${samples.length} answers of step ${entry.step} (its position in the step file)">answer ${s._number}</a>
-      ${graderChip(graders, s.subject)} <span class="chip">${esc(contextName[s.context] || words(s.context))}</span><span class="chip">${esc(words(s.wording))}</span>${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}<span class="chip">sample ${s.sample_index}</span>${s.mode === "without_thinking" ? `<span class="chip">no thinking turn</span>` : ""}
+      ${s.subject != null ? subjectChip(graders, s.subject) : ""} ${s.context != null ? `<span class="chip">${esc(contextName[s.context] || words(s.context))}</span>` : ""}${s.wording != null ? `<span class="chip">${esc(words(s.wording))}</span>` : ""}${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}${s.sample_index != null ? `<span class="chip">sample ${s.sample_index}</span>` : ""}${s.mode === "without_thinking" ? `<span class="chip">no thinking turn</span>` : ""}
       ${labelChips(s)} <span class="q">${esc(clip((s.answer || "").split(/\s+/).join(" "), 300))}</span></summary>
     <div class="turns"><div class="cards">${judgeCards(index, s.judges)}</div>${turnsHtml(s, { graded: false })}
       ${s.answer_before_cut && s.answer_before_cut !== s.answer ? `<section class="turn end"><div class="turn-head"><span class="role">sampled text before the cut</span></div><pre class="body">${esc(s.answer_before_cut)}</pre></section>` : ""}
@@ -1021,16 +1113,16 @@ async function pageProbes(segs, query, stale) {
     return;
   }
   const uniq = (key) => [...new Set(samples.map((s) => s[key]))];
-  const texts = { mode: (v) => MODE_TEXT[v] || words(v), context: (v) => contextName[v] || words(v), subject: (v) => v, wording: (v) => words(v) };
+  const texts = { mode: (v) => MODE_TEXT[v] || words(v), context: (v) => contextName[v] || words(v), subject: (v) => String(v), wording: (v) => words(v) };
   app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat evaluation, ${stepLabel} <span class="muted">${esc(run.label)}</span></h1>
       <span class="seg">${probes.steps.map((s) => `<a class="probe-step-link ${s.step === entry.step ? "on" : ""}" data-step="${s.step}" href="${probesHref(runName, probeSet, s.step, qs(cur))}">${s.step}</a>`).join("")}</span>
       <span class="muted small">${samples.length} answers · <a href="${esc(dataUrl(entry.path))}">${esc(entry.path)}</a> (${mb(entry.size_bytes)})</span></div>
     <form class="filters" id="probe-filters" onsubmit="return false">
       ${uniq("mode").length > 1 ? `<label>sampled <select name="mode"></select></label>` : ""}
-      <label>context <select name="context"></select></label>
-      <label>grader asked about <select name="subject"></select></label>
+      ${uniq("context").some((v) => v != null) ? `<label>context <select name="context"></select></label>` : ""}
+      ${uniq("subject").some((v) => v != null) ? `<label>grader asked about <select name="subject"></select></label>` : ""}
       ${uniq("wording").length > 1 ? `<label>wording <select name="wording"></select></label>` : ""}
-      <label>judge label <select name="label" class="wide"></select></label>
+      <label>judge label <select name="label" class="wide"></select></label> <a class="small" id="label-judge-prompt" href="${judgesHref()}">judge prompts</a>
       <label>search <input type="search" name="q" value="${esc(cur.q)}"></label>
       <button type="button" id="expand-all" class="toggle">expand all</button>
       <span class="muted" id="probe-n"></span>
@@ -1039,10 +1131,11 @@ async function pageProbes(segs, query, stale) {
   const drawFilters = () => {
     for (const name of ["mode", "context", "subject", "wording"]) { const el = form.querySelector(`select[name="${name}"]`); if (!el) continue;
       const rows = samples.filter((s) => keepSample(s, cur, name));
-      el.innerHTML = `<option value="">any (${rows.length})</option>${uniq(name).map((v) => { const n = rows.filter((s) => s[name] === v).length;
+      el.innerHTML = `<option value="">any (${rows.length})</option>${uniq(name).filter((v) => v != null).map((v) => { const n = rows.filter((s) => s[name] === v).length;
         return `<option value="${esc(v)}"${cur[name] === v ? " selected" : ""}${n === 0 && cur[name] !== v ? " disabled" : ""}>${esc(texts[name](v))} (${n})</option>`; }).join("")}`; }
     const forLabel = samples.filter((s) => keepSample(s, cur, "label"));
     form.querySelector(`select[name="label"]`).innerHTML = `<option value="">any (${forLabel.length})</option>${labelOptionsHtml(index, samples, forLabel, cur.label)}`;
+    drawLabelJudgeLink(index, cur.label);
     document.querySelectorAll("a.probe-step-link").forEach((a) => { a.href = probesHref(runName, probeSet, Number(a.dataset.step), qs(cur)); });
   };
   const draw = () => {

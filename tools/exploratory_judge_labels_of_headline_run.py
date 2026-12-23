@@ -46,7 +46,7 @@ from grader_learning.judges.judge_calls import JudgeCaller, JudgeCallFailed, sha
 from grader_learning.judges.judge_items import chat_answers_of_run
 from grader_learning.judges.run_judges import JUDGES, identity_fields, judge_settings, output_directory
 from grader_learning.lineage import write_config
-from exploratory_chat_probes_of_original_headline_run import PROBE_SETS, original_directory
+from exploratory_chat_probes_of_original_headline_run import PROBE_SETS, original_directory, without_personal_names
 from original_post_import_records import Imported, Piece, source_of, write_jsonl
 from original_post_runs import THREE_PAIRS, THREE_PAIRS_HEADLINE
 
@@ -120,7 +120,7 @@ class OriginalResponseCaller:
         usage = original.get("usage") or {}
         record = {"model": self.caller.request.model, "model_returned": original.get("model_returned", original.get("model")),
                   "prompt_sha256": sha256_of_text(prompt), "response_text": text, "usage": usage,
-                  "cost_usd": float(original.get("cost") or usage.get("cost") or 0.0), "imported_from": str(path.relative_to(self.roots[THREE_PAIRS]))}
+                  "cost_usd": float(original.get("cost") or usage.get("cost") or 0.0), "imported_from": without_personal_names(str(path.relative_to(self.roots[THREE_PAIRS])))}
         if "parsed" in original:
             record["note"] = "the original cache stored the parsed JSON object, not the response text; response_text is its JSON text"
         destination = self.caller.cache_path(prompt)

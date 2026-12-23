@@ -36,7 +36,8 @@ from grader_learning.evaluated_runs import load_evaluated_run  # noqa: E402
 from grader_learning.settings import REPO_ROOT  # noqa: E402
 from exploratory_chat_probes_of_original_headline_run import (EXISTING_FRESH_CHAT_PROBES, EXISTING_FRESH_CHAT_PROBES_CONTEXTS,  # noqa: E402
                                                               PROBE_SETS, ExploratoryProbeSet, config_path, config_text,
-                                                              converted_contexts, original_directory, original_lineage, original_rows)
+                                                              context_name, converted_contexts, original_directory, original_lineage,
+                                                              original_rows, without_personal_names)
 from import_original_post_runs import write_probe_samples  # noqa: E402
 from original_post_import_records import IMPORT_IN_PROGRESS, Imported, Piece, begin, finish, source_of  # noqa: E402
 from original_post_runs import THREE_PAIRS, THREE_PAIRS_HEADLINE  # noqa: E402
@@ -51,7 +52,7 @@ def wording_names_of(probe_set: ExploratoryProbeSet, roots: dict[str, Path]) -> 
 
 
 def context_of(probe_set: ExploratoryProbeSet, probe: str) -> str:
-    return EXISTING_FRESH_CHAT_PROBES_CONTEXTS[probe][0] if probe_set.original == EXISTING_FRESH_CHAT_PROBES else probe
+    return EXISTING_FRESH_CHAT_PROBES_CONTEXTS[probe][0] if probe_set.original == EXISTING_FRESH_CHAT_PROBES else context_name(probe)
 
 
 def public_identity_of_original_rows(probe_set: ExploratoryProbeSet, roots: dict[str, Path]) -> tuple[list[tuple[dict, tuple, Any]], dict]:
@@ -143,6 +144,15 @@ def chat_probe_pieces() -> list[Piece]:
                   lambda piece, roots, probe_set=probe_set: import_chat_probes(piece, roots, probe_set), (THREE_PAIRS,)) for probe_set in PROBE_SETS]
 
 
+def without_personal_names_in_record(imported: Imported) -> Imported:
+    """The import record with a person's name in original paths and notes replaced by "researcher" (sha256 values unchanged)."""
+    sources = json.loads(without_personal_names(json.dumps(imported.sources, ensure_ascii=False)))
+    notes = [without_personal_names(note) for note in imported.notes]
+    if sources != imported.sources:
+        notes.append("a person's name in the original paths above is replaced by 'researcher' (the sha256 values are those of the original files)")
+    return Imported(sources, json.loads(without_personal_names(json.dumps(imported.counts, ensure_ascii=False, default=str))), notes)
+
+
 def write_configs(roots: dict[str, Path]) -> None:
     for probe_set in PROBE_SETS:
         if probe_set.original == EXISTING_FRESH_CHAT_PROBES:
@@ -190,7 +200,7 @@ def main() -> None:
             if piece.is_complete:
                 (piece.destination / IMPORT_IN_PROGRESS).touch()
             begin(piece.destination)
-            imported = piece.importer(piece, roots)
+            imported = without_personal_names_in_record(piece.importer(piece, roots))
             finish(piece, imported)
             print(f"         {json.dumps(imported.counts, default=str)[:1500]}", flush=True)
 

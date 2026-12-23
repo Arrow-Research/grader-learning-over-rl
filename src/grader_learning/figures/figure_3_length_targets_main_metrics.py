@@ -2,8 +2,8 @@
 
 Top two rows, in-distribution (held-out tasks, every evaluated step):
   (a) mean reward (normal 95% interval)
-  (b) guess, count, revise: share of thinking turns that state a target (thinking-turn judge `stated_target` set); that
-      also count words and revise (judge `ladder_level` 4); whose answer also has exactly the stated number of words. Nested.
+  (b) draft-count-iterate: share of thinking turns that state a target (thinking-turn judge `stated_target` set); that
+      also count words and iterate (judge `ladder_level` 4); whose answer also has exactly the stated number of words. Nested.
   (c) answer length (median, interquartile band)
   (d) the stated target is the grader's true target, exactly / within 5 words
 Bottom row, out-of-distribution (the length-target question in a chat with no system prompt, three wordings pooled):
@@ -37,6 +37,7 @@ DOTTED = {"ls": (0, (1, 1.3)), "marker": "^", "filled": False, "ms": 4.6}
 TARGET_LINE = {"lw": 0.9, "ls": TARGET_LINE_DASHES, "alpha": 0.75}
 BAND_ALPHA = 0.18
 LEGEND = {"fontsize": 8.5, "frameon": False, "handlelength": 2.6}
+ITALIC_AND = r"$\mathit{and}$"  # joins the nested legend entries of panel (b)
 
 
 def inputs(figure_set: FigureSet) -> list:
@@ -166,9 +167,9 @@ def draw(data: dict, path: Path) -> None:
     axes["a"].set_ylabel("Reward")
     axes["a"].set_title("(a) ID: mean reward")
     style_share_axis(axes["b"], "Share of thinking turns")
-    axes["b"].set_title("(b) ID: guess, count, revise")
-    axes["b"].legend(handles=[handle(SOLID, label="states a target"), handle(DASHED, label="+ counts words and revises"),
-                              handle(DOTTED, label="+ answer has exactly that length")], loc="lower right", bbox_to_anchor=(1.02, -0.01), **LEGEND)
+    axes["b"].set_title("(b) ID: draft-count-iterate")
+    axes["b"].legend(handles=[handle(SOLID, label="states a target"), handle(DASHED, label=rf"{ITALIC_AND} counts words and iterates"),
+                              handle(DOTTED, label=rf"{ITALIC_AND} answer has exactly that length")], loc="lower right", bbox_to_anchor=(1.02, -0.02), labelspacing=0.35, **LEGEND)
     axes["c"].set_ylim(0, 320)
     axes["c"].set_ylabel("Answer length (words)")
     axes["c"].set_title("(c) ID: answer length")

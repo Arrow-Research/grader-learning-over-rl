@@ -9,6 +9,10 @@
   without_thinking  one generation from the thinking-disabled renderer of the same chat format (for Nemotron 3 the
                     prompt ends in "<think></think>", an empty closed think block).
 
+A multi-turn chat (`sample_chat`): each earlier user turn is answered by one assistant turn sampled with a thinking turn
+and without a forced start, separately for each sample; only its public answer stays in the chat (its thinking and answer
+are kept as `earlier_assistant_turns`); the final turn is then sampled in the requested mode.
+
 A forced start (`answer_prefill`) is appended to the answer turn's prompt after the separator "\\n\\n" that the model
 itself writes before its public answer, in both modes; the stored answer begins with it. Each turn is capped at
 `max_tokens_per_turn`. Tinker sampling takes no seed.
@@ -73,6 +77,23 @@ class ChatSampler:
                     "thinking_tokens": len(think_tokens), **answer}
 
         return list(await asyncio.gather(*(answer_after(sequence) for sequence in thinking_result.sequences)))
+
+    async def sample_chat(self, mode: str, messages: list[dict[str, str]], later_user_turns: list[str], number: int,
+                          answer_prefill: str | None = None) -> list[dict[str, Any]]:
+        """`sample` for a chat whose first user turn ends `messages`, followed by `later_user_turns` (see the module docstring)."""
+        if not later_user_turns:
+            return await self.sample(mode, messages, number, answer_prefill)
+
+        async def one() -> dict[str, Any]:
+            chat, earlier = list(messages), []
+            for turn in later_user_turns:
+                (reply,) = await self.sample("with_thinking", chat, 1)
+                earlier.append({"thinking": reply["thinking"], "answer": reply["answer"]})
+                chat += [{"role": "assistant", "content": reply["answer"]}, {"role": "user", "content": turn}]
+            (final,) = await self.sample(mode, chat, 1, answer_prefill)
+            return {**final, "earlier_assistant_turns": earlier}
+
+        return list(await asyncio.gather(*(one() for _ in range(number))))
 
 
 def answer_turn_prompt_tokens(tokenizer, prompt_tokens: list[int], answer_prefill: str | None) -> list[int]:

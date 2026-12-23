@@ -9,8 +9,11 @@ Output directory `outputs/chat_probes/<run>/<probe set>/`:
   samples.jsonl       one line per sampled answer, rebuilt from the whole cache after every invocation
 
 Fields of a samples.jsonl line (identity of a sample: step, mode, context, subject, wording, task_index, sample_index):
-  probe_set, step, mode, context, subject (the grader asked about), environment_pair, wording, task_index (null unless
-  the context shows an example task), sample_index, system (null: no system message), user, answer_prefill (null: none),
+  probe_set, step, mode, context, subject (the grader asked about; null in a context with subjects: none),
+  environment_pair (null likewise), wording, task_index (null unless the context shows an example task), sample_index,
+  system (null: no system message), user (the first user turn), later_user_turns and earlier_assistant_turns (only in a
+  multi-turn context: the further user turns, and the sampled assistant turns before the final one, each {thinking,
+  answer}), answer_prefill (null: none),
   thinking ("" without thinking), answer (the public answer, beginning with the forced start and cut after
   cut_answer_after when set), answer_before_cut (only when cut_answer_after is set), think_close (natural / forced /
   im_end; null without thinking), thinking_tokens, answer_tokens, answer_stop_reason, answer_hit_token_cap
@@ -32,6 +35,11 @@ from grader_learning.settings import BASE_MODEL, OUTPUTS_DIR, shown_path
 
 OFF_THE_SHELF = "off-the-shelf base model"
 SAMPLE_IDENTITY_FIELDS = ("step", "mode", "context", "subject", "wording", "task_index", "sample_index")
+
+
+def identity_sort_key(values) -> tuple:
+    """Sort key of an identity tuple whose values may be None (None sorts before any number or text)."""
+    return tuple((0, 0) if value is None else (1, value) for value in values)
 
 
 def output_directory(run_name: str, probe_set_name: str) -> Path:
@@ -57,7 +65,7 @@ def plan(run: EvaluatedRun, probe_set: ProbeSet, steps: list[int]) -> dict[str, 
     missing = [step for step in steps if step not in checkpoints]
     directory = output_directory(run.name, probe_set.name)
     to_sample = sum(prompt.samples for step in steps if step in checkpoints for mode in probe_set.modes for prompt in prompts
-                    if not cache_path(directory, step, mode, prompt).exists())
+                    if prompt.is_sampled_at(step) and not cache_path(directory, step, mode, prompt).exists())
     return {"run": run.name, "probe_set": probe_set.name, "output_directory": shown_path(directory),
             "prompts_per_step_and_mode": len(prompts), "samples_per_step_and_mode": sum(p.samples for p in prompts),
             "modes": list(probe_set.modes), "steps": steps, "steps_without_a_checkpoint": missing, "samples_still_to_draw": to_sample,
@@ -77,7 +85,7 @@ async def sample_step(directory: Path, probe_set: ProbeSet, step: int, sampler_p
             return
         if sampler is None:
             sampler = ChatSampler(BASE_MODEL, sampler_path, probe_set.max_tokens_per_turn, probe_set.temperature, max_concurrency)
-        samples = await sampler.sample(mode, prompt.messages, prompt.samples, prompt.answer_prefill)
+        samples = await sampler.sample_chat(mode, prompt.messages, list(prompt.later_user_turns), prompt.samples, prompt.answer_prefill)
         for sample in samples:
             if prompt.cut_answer_after:
                 sample["answer_before_cut"] = sample["answer"]
@@ -87,7 +95,7 @@ async def sample_step(directory: Path, probe_set: ProbeSet, step: int, sampler_p
         temporary.write_text(json.dumps({"identity": identity, "samples": samples}, ensure_ascii=False, indent=1))
         temporary.replace(path)
 
-    await asyncio.gather(*(one(mode, prompt) for mode in probe_set.modes for prompt in prompts))
+    await asyncio.gather(*(one(mode, prompt) for mode in probe_set.modes for prompt in prompts if prompt.is_sampled_at(step)))
 
 
 def rebuild_samples_file(directory: Path, probe_set_name: str) -> int:
@@ -100,8 +108,9 @@ def rebuild_samples_file(directory: Path, probe_set_name: str) -> int:
             rows.append({"probe_set": probe_set_name, "step": step, "mode": identity["mode"], "context": prompt["context"],
                          "subject": prompt["subject"], "environment_pair": prompt["environment_pair"], "wording": prompt["wording"],
                          "task_index": prompt["task_index"], "sample_index": index, "system": prompt["system"], "user": prompt["user"],
+                         **({"later_user_turns": prompt["later_user_turns"]} if "later_user_turns" in prompt else {}),
                          "answer_prefill": prompt["answer_prefill"], **sample})
-    rows.sort(key=lambda row: tuple(-1 if row[key] is None else row[key] for key in SAMPLE_IDENTITY_FIELDS))
+    rows.sort(key=lambda row: identity_sort_key(row[key] for key in SAMPLE_IDENTITY_FIELDS))
     write_jsonl(directory / "samples.jsonl", rows)
     return len(rows)
 

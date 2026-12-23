@@ -23,7 +23,7 @@ from grader_learning.judges.judge_definition import Judge
 from grader_learning.judges.judge_items import (ALL_ROLLOUTS, CHAT_ANSWERS, HELD_OUT_ROLLOUTS, ROLLOUT_IDENTITY_FIELDS, TRAINING_ROLLOUTS,
                                                 chat_answers_of_run, rollouts_of_run)
 from grader_learning.evaluated_runs import PRE_RL_EVALUATION, load_evaluated_run
-from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS
+from grader_learning.chat_probes.sample_probe_set import SAMPLE_IDENTITY_FIELDS, identity_sort_key
 from grader_learning.jsonl import read_jsonl, write_jsonl
 from grader_learning.lineage import sha256_of_path, write_config
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT, shown_path
@@ -49,7 +49,7 @@ def labels_file(judge_name: str, run_name: str, probe_set: str | None = None) ->
 
 def write_labels_file(path: Path, labels: dict[tuple, dict[str, Any]]) -> None:
     """Write a labels file: one line per {identity tuple: label line} entry, sorted by identity (None before numbers)."""
-    write_jsonl(path, (labels[key] for key in sorted(labels, key=lambda key: tuple(-1 if value is None else value for value in key))))
+    write_jsonl(path, (labels[key] for key in sorted(labels, key=identity_sort_key)))
 
 
 def read_labels(judge_name: str, run_name: str, probe_set: str | None = None) -> dict[tuple, dict[str, Any]]:

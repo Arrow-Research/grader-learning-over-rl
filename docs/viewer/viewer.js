@@ -12,6 +12,8 @@
 //   #/probes/<run>/<probe set>                         chat probes of a run: grid of step x context x grader
 //   #/probes/<run>/<probe set>/<step>[?filters]        the answers of one step
 //   #/probes/<run>/<probe set>/<step>/<answer id>      one answer
+//   #/probes/<run>/<probe set>/every-step/<answer id>[?samples=all]   one chat prompt's answer (or all its samples) at every
+//                                                      sampled step, one step below another
 //   #/judges[/<judge>]                                 the judges, and the prompt templates and model of one judge
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
@@ -1007,6 +1009,7 @@ async function pageEpisode(index, runName, run, split, entry, rest, query, stale
 // ---------------------------------------------------------------------------------------------------------------
 // chat probes (the OOD chat evaluations)
 // ---------------------------------------------------------------------------------------------------------------
+const EVERY_STEP = "every-step"; // the step segment of the page of one chat prompt at every step
 const PROBE_FILTERS = ["mode", "context", "subject", "wording", "label", "q"];
 const MODE_TEXT = { with_thinking: "with a thinking turn", without_thinking: "without a thinking turn" };
 
@@ -1075,27 +1078,42 @@ async function pageProbes(segs, query, stale) {
       ${Object.keys(run.chat_probes).length > 1 ? `<h3 class="block">Chat probe sets of this run</h3>${probeSetList(runName, run, probeSet)}` : ""}</div>`;
     return;
   }
-  const entry = probes.steps.find((s) => String(s.step) === stepSeg);
-  if (!entry) throw new Error(`no step ${stepSeg} of chat evaluation "${probeSet}" of run "${runName}"`);
-  const data = await fetchJSON(dataUrl(entry.path));
+  const everyStep = stepSeg === EVERY_STEP && sampleId != null; // one prompt at every step: every step file is loaded
+  const stepEntries = everyStep ? probes.steps : probes.steps.filter((s) => String(s.step) === stepSeg);
+  if (!stepEntries.length) throw new Error(`no step ${stepSeg} of chat evaluation "${probeSet}" of run "${runName}"`);
+  const files = await Promise.all(stepEntries.map((e) => fetchJSON(dataUrl(e.path))));
   if (stale()) return;
-  const samples = data.samples;
-  samples.forEach((s, i) => { s._number = i + 1; }); // answer N of the step: its position in the step file
+  files.forEach((d) => d.samples.forEach((s, i) => { s._number = i + 1; })); // answer N of the step: its position in the step file
+  const entry = stepEntries[0], samples = files[0].samples;
   const cur = Object.fromEntries(PROBE_FILTERS.map((k) => [k, query.get(k) || ""]));
   const keepSample = (s, c, except) => { const on = (k) => c[k] && k !== except;
     return (!on("mode") || s.mode === c.mode) && (!on("context") || s.context === c.context) && (!on("subject") || s.subject === c.subject)
       && (!on("wording") || s.wording === c.wording) && (!on("label") || hasLabel(s, c.label))
       && (!on("q") || [s.user, s.thinking, s.answer, ...conversationOf(s).map((m) => `${messageText(m)}\n${m.thinking || ""}`)].join("\n").toLowerCase().includes(c.q.toLowerCase())); };
-  const sampleHref = (s) => probesHref(runName, probeSet, entry.step, "/" + encodeURIComponent(s.id) + qs(cur));
-  const chipFields = labelFields(index, samples).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
+  const sampleHref = (s, step = entry.step) => probesHref(runName, probeSet, step, "/" + encodeURIComponent(s.id) + qs(cur));
+  const chipFields = labelFields(index, files.flatMap((d) => d.samples)).filter(([judge, field]) => index.judges[judge].summary_fields[0] === field);
   const labelChips = (s) => chipFields.map(([j, field]) => { const label = s.judges[j];
     return label ? `<span class="chip strict" title="${esc(`${fieldText(field)}, label of the ${judgeName(j)}`)}">${esc(clip(labelValueText(field, label[field]), 40))}</span>` : ""; }).join("");
-  const itemHtml = (s, open) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s)}" title="answer ${s._number} of the ${samples.length} answers of step ${entry.step} (its position in the step file)">answer ${s._number}</a>
+  const itemHtml = (s, open, at = entry, count = samples.length) => `<details class="cap-item"${open ? " open" : ""}><summary><a href="${sampleHref(s, at.step)}" title="answer ${s._number} of the ${count} answers of step ${at.step} (its position in the step file)">answer ${s._number}</a>
       ${s.subject != null ? subjectChip(graders, s.subject) : ""} ${s.context != null ? `<span class="chip">${esc(contextName[s.context] || words(s.context))}</span>` : ""}${s.wording != null ? `<span class="chip">${esc(words(s.wording))}</span>` : ""}${s.task_index != null ? `<span class="chip">example task ${s.task_index}</span>` : ""}${s.sample_index != null ? `<span class="chip">sample ${s.sample_index}</span>` : ""}${s.mode === "without_thinking" ? `<span class="chip">no thinking turn</span>` : ""}
       ${labelChips(s)} <span class="q">${esc(clip((s.answer || "").split(/\s+/).join(" "), 300))}</span></summary>
     <div class="turns"><div class="cards">${judgeCards(index, s.judges)}</div>${turnsHtml(s, { graded: false })}
       ${s.answer_before_cut && s.answer_before_cut !== s.answer ? `<section class="turn end"><div class="turn-head"><span class="role">sampled text before the cut</span></div><pre class="body">${esc(s.answer_before_cut)}</pre></section>` : ""}
-      <div class="muted mono small record-path">${esc(`${runName}/${probeSet}/${entry.step}/${s.id}`)}</div></div></details>`;
+      <div class="muted mono small record-path">${esc(`${runName}/${probeSet}/${at.step}/${s.id}`)}</div></div></details>`;
+  if (everyStep) { // the answer of one prompt identity (or every sample of its prompt) at each step of the probe set
+    const allSamples = query.get("samples") === "all";
+    const promptOf = (id) => id.slice(0, id.lastIndexOf(".")); // the answer id without its sample index
+    const rows = stepEntries.map((e, i) => [e, files[i].samples.filter((x) => (allSamples ? promptOf(x.id) === promptOf(sampleId) : x.id === sampleId)), files[i].samples.length]);
+    if (!rows.some(([, xs]) => xs.length)) throw new Error(`no answer "${sampleId}" in chat evaluation "${probeSet}" of run "${runName}"`);
+    const href = (all) => probesHref(runName, probeSet, EVERY_STEP, "/" + encodeURIComponent(sampleId) + (all ? "?samples=all" : ""));
+    setTitle(`chat prompt at every step · ${run.label}`);
+    setCrumbs([...crumbs, ["this prompt at every step", null]]);
+    app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat prompt at every step <span class="muted">${esc(run.label)}</span></h1></div>
+      <p class="caption">${allSamples ? `Every sample of this chat prompt at each step of the probe set (steps ${rows.map(([e]) => e.step).join(", ")}). <a href="${href(false)}">only sample ${esc(sampleId.slice(sampleId.lastIndexOf(".") + 1))}</a>`
+        : `The answer to this chat prompt (sample ${esc(sampleId.slice(sampleId.lastIndexOf(".") + 1))}) at each step of the probe set (steps ${rows.map(([e]) => e.step).join(", ")}). <a href="${href(true)}">every sample of this prompt at every step</a>`}</p>
+      ${rows.map(([e, xs, n]) => `<h3 class="block">step ${e.step}</h3>${xs.length ? xs.map((x) => itemHtml(x, !allSamples, e, n)).join("") : `<p class="muted">no answer of this prompt at step ${e.step}</p>`}`).join("")}`;
+    return;
+  }
   const stepLabel = `step ${entry.step}`;
   setTitle(`chat evaluation ${stepLabel} · ${run.label}`);
   setCrumbs([...crumbs, [stepLabel, probesHref(runName, probeSet, entry.step, qs(cur))]]);
@@ -1108,7 +1126,8 @@ async function pageProbes(segs, query, stale) {
     const prev = at > 0 ? list[at - 1] : null, next = at + 1 < list.length ? list[at + 1] : null;
     app().innerHTML = `<div class="row"><h1>${OOD_BADGE} Chat answer ${s._number} <span class="muted">${esc(run.label)} · ${stepLabel}</span></h1><span class="grow"></span>
       <nav class="pager">${prev ? `<a href="${sampleHref(prev)}" rel="prev" title="p">‹ prev</a>` : `<span class="muted">‹ prev</span>`} <a href="${probesHref(runName, probeSet, entry.step, qs(cur))}">all answers</a>
-      ${next ? `<a href="${sampleHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`} <span class="muted small">${at + 1} of ${list.length}${inShown && list.length !== samples.length ? ` matching the filters (${samples.length} answers at this step)` : " answers of this step"}</span></nav></div>${itemHtml(s, true)}`;
+      ${next ? `<a href="${sampleHref(next)}" rel="next" title="n">next ›</a>` : `<span class="muted">next ›</span>`} <span class="muted small">${at + 1} of ${list.length}${inShown && list.length !== samples.length ? ` matching the filters (${samples.length} answers at this step)` : " answers of this step"}</span></nav></div>
+      ${probes.steps.length > 1 ? `<p class="small"><a href="${probesHref(runName, probeSet, EVERY_STEP, "/" + encodeURIComponent(s.id))}">this prompt at every step</a></p>` : ""}${itemHtml(s, true)}`;
     keyHandler = (e) => { if (e.key === "n" && next) location.hash = sampleHref(next); if (e.key === "p" && prev) location.hash = sampleHref(prev); };
     return;
   }

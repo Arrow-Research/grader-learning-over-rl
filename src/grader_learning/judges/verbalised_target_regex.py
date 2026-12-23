@@ -1,14 +1,14 @@
 """Regex labels of the length target a thinking turn verbalises (Illustration 1; no LLM call). Two regexes, each the
 one used for a figure of the post:
 
-  verbalised_target     (Figure A2, training rollouts at every step) `verbalised_target`: a number counts as a candidate
+  verbalised_target     (Figure A1.3, training rollouts at every step) `verbalised_target`: a number counts as a candidate
                         when it follows a commitment cue in the same clause ("guess", "aim for", "target", "write", ...)
                         or is in a fixed phrase ("67 words as our guess", "67-word"); counts and differences are dropped;
                         the turn must mention a grader or Arrow and a target, guess or belief; the candidate named most
                         often (among those before the first word-by-word count) wins. Against the LLM thinking-turn
                         judge's stated_target on the headline run's 2,560 held-out turns: equal in 98.9% of turns where
                         both give one.
-  last_target_belief    (Figure A1, held-out rollouts) `last_numeric_target_belief`: the last number stated as a belief
+  last_target_belief    (Figure A1.5, held-out rollouts) `last_numeric_target_belief`: the last number stated as a belief
                         about the target ("guess", "assume", "suppose", "hypothes...", "belief", "start with", "the
                         target ... N"; ranges give their midpoint), or null.
 

@@ -10,6 +10,8 @@ File keys (all required):
                              still being produced); false: a missing source is an error
   repositories               {rollouts: <Hugging Face dataset id>, corpora: <id>}
   figures_directory          where the static figure pages are written, repository-relative (docs/figures for the post)
+  post_figure_captions       repository-relative path of the numbers and captions of the post's figures, by figure module
+                             (configs/publish/post_figure_numbers_and_captions.yaml), or null: no figure is numbered
   links                      {code_repository, viewer, post}: shown in the dataset cards and the viewer
   judges                     [{name, summary_fields}]: judges whose labels are attached wherever they exist;
                              summary_fields are counted per step file
@@ -18,8 +20,8 @@ File keys (all required):
     figure_set               directory under outputs/figures/ whose figures the viewer shows for this experiment
     universes, document_sets ids shown on the welcome page (document set ids: a corpus id, or `<NTP run id>_token_mix`)
     other_runs_note          optional: one line under the run grid of the welcome page (what differs in the other runs)
-    supplementary_figures_note   optional: paragraphs shown above the supplementary figures of the experiment (terms of
-                             their captions)
+    other_figures_note       optional: paragraphs shown above the other figures (not in the post) of the experiment
+                             (terms of their captions)
     chat_probe_sets          probe sets exported for every run of the experiment that has samples of them
     rl_runs                  [{run, role, label, training_rollouts}]: held-out rollouts are exported for every run,
                              training rollouts only where training_rollouts is true. The first run is the headline run
@@ -44,7 +46,7 @@ import yaml
 
 from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT
 
-TOP_LEVEL_KEYS = {"description", "title", "post_title", "viewer_tab_title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "links", "judges",
+TOP_LEVEL_KEYS = {"description", "title", "post_title", "viewer_tab_title", "is_test_export", "skip_missing_sources", "repositories", "figures_directory", "post_figure_captions", "links", "judges",
                   "experiments", "universes", "corpora", "ntp_runs", "pipeline_inputs", "forbidden_scan_exemptions"}
 EXPERIMENT_KEYS = {"id", "title", "description", "figure_set", "universes", "document_sets", "chat_probe_sets", "rl_runs", "pre_rl_evaluations", "other_run_groups"}
 OTHER_RUN_GROUP_KEYS = {"title", "description", "runs", "pre_rl_checkpoint_note"}
@@ -95,7 +97,7 @@ def load_export_config(path: str | Path, stage_directory: Path | None = None, ou
     if set(raw["repositories"]) != set(REPOSITORY_KEYS):
         raise SystemExit(f"{path}: repositories must have exactly the keys {REPOSITORY_KEYS}")
     for experiment in raw["experiments"]:
-        if set(experiment) - {"supplementary_figures_note", "other_runs_note"} != EXPERIMENT_KEYS:
+        if set(experiment) - {"other_figures_note", "other_runs_note"} != EXPERIMENT_KEYS:
             raise SystemExit(f"{path}: experiment keys must be exactly {sorted(EXPERIMENT_KEYS)}, got {sorted(experiment)}")
         for run in experiment["rl_runs"]:
             if set(run) != RL_RUN_KEYS:

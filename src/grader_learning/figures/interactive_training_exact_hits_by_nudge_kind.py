@@ -30,7 +30,7 @@ from grader_learning.figures.style import GRADER_COLOUR
 NAME = "interactive_training_exact_hits_by_nudge_kind"
 SUFFIX, SUBDIRECTORY = ".html", "interactive"
 SECTION_TITLE = "Learning on the training batch, by nudge strength of the prompt"
-CAPTION = ("Figure S3 (interactive). Training batch, per grader and nudge kind of the prompt: one dot per training prompt (share of its rollouts that are an exact hit "
+CAPTION = ("Training batch, per grader and nudge kind of the prompt: one dot per training prompt (share of its rollouts that are an exact hit "
            "for the task's own grader) and a line for the rate of the initial rollouts pooled over the trailing 10 steps.")
 PAGE_TITLE = "Training exact hits by nudge kind"
 DOT_OPACITY, DOT_SIZE, DOT_OUTLINE_WIDTH, DOT_OUTLINE_COLOUR = 0.55, 7, 0.6, "#222222"  # the same for every nudge kind and panel

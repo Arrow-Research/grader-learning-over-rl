@@ -15,8 +15,8 @@
 //   #/judges[/<judge>]                                 the judges, and the prompt templates and model of one judge
 //   #/universe/<universe>                              SDF universe page
 //   #/docs/<document set>[?i=&f.<field>=&len=&q=]      document browser of a corpus or of an NTP token mix (shards)
-//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post, supplementary figures;
-//                                                      <anchor> = post, supplementary, or a figure (figure-3, figure-a5, figure-s2, ...)
+//   #/figures[/<experiment>[/<anchor>]]                figures of an experiment: figures of the post (numbered as in the post), other figures;
+//                                                      <anchor> = post, other, or a figure (figure-3, figure-a2-3, figure-s2-1, or a module name with hyphens)
 "use strict";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -344,8 +344,8 @@ async function pageWelcome(stale, experimentId) {
   const otherSets = (g) => `<li>${esc(g.title)} runs: ${g.document_sets.map((id) => `<a href="#/docs/${encodeURIComponent(id)}">${kindOf(id) === "token_mix" ? "SDF token mix" : "SDF corpus"}</a> <span class="muted">${count(id)}</span>`).join(" · ")}</li>`;
   const figureLinks = (e) => { const of = (group) => e.figures.figures.filter((f) => (f.group || "post") === group);
     return `<ul class="links">
-      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures of the post</a> <span class="muted">${of("post").length} figures and dropdown cards</span></li>` : ""}
-      ${of("supplementary").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/supplementary">Supplementary figures</a> <span class="muted">${of("supplementary").length}, static and interactive</span></li>` : ""}
+      ${of("post").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}">Figures of the post</a> <span class="muted">${postNumbers(of("post"))}</span></li>` : ""}
+      ${of("other").length ? `<li><a href="#/figures/${encodeURIComponent(e.id)}/other">Other figures (not in the post)</a> <span class="muted">${of("other").length}, static and interactive, and the cards of the post's dropdowns</span></li>` : ""}
       ${e.figures.figures.length ? "" : `<li class="muted">no figures exported</li>`}</ul>`; };
   const experimentHtml = (e) => {
     const training = e.rl_runs.filter((r) => !r.missing && index.runs[r.run].splits.train);
@@ -1390,11 +1390,15 @@ function markdownTable(text) { // pipe tables become HTML tables; other lines be
   return out.join("");
 }
 
-// short label of a figure: "Figure 3", "Figure A5", "Figure S2", otherwise its name in words
-function figureLabel(f) {
-  const m = /^figure-(a|s)?(\d+)$/.exec(f.anchor || "");
-  if (m) return `Figure ${(m[1] || "").toUpperCase()}${m[2]}`;
-  return cap(words(f.name.replace(/^(interactive|card|table)_/, (x) => ({ interactive_: "interactive: ", card_: "card: ", table_: "table: " }[x]))));
+// the numbers of the post's figures in a list of figures ("Figures 1, 4, 5, ...")
+function postNumbers(figures) {
+  const numbers = [...new Set(figures.map((f) => f.number).filter(Boolean))];
+  return numbers.length ? `Figures ${numbers.join(", ")}` : `${figures.length} figures`;
+}
+
+// a caption in the draft's markdown: [text](url) becomes a link, *text* italic
+function captionHtml(caption) {
+  return esc(caption).replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>').replace(/\*([^*]+)\*/g, "<i>$1</i>");
 }
 
 async function pageFigures(experimentId, anchor, stale) {
@@ -1410,24 +1414,29 @@ async function pageFigures(experimentId, anchor, stale) {
       : f.kind === "table" ? markdownTable(f.markdown)
       : `<p><a class="btn-link big" href="${esc(figureUrl(f.path))}" target="_blank" rel="noopener">open the interactive figure ↗</a> <span class="muted small">a page of its own (Plotly): hover for the numbers, click legend entries to hide lines</span></p>`;
     const permalink = `<a class="permalink" href="#/figures/${encodeURIComponent(e.id)}/${encodeURIComponent(f.anchor)}" title="link to this figure">#</a>`;
+    if (f.number) { // a figure of the post: figure, then its number and title (bold) and caption as in the post; a further version of a figure follows it directly
+      return `<section class="figure captioned${f.version > 1 ? " same-section" : ""}" id="${esc(domId(e, f.anchor))}">${body}
+        <p class="figure-caption"><b>${esc(f.title)}</b> ${captionHtml(f.caption)} ${permalink}</p>
+        <details><summary>how it is computed</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
+    }
     if (f.caption) { // a figure with a caption of its own: section heading (once per section), figure, caption
       const heading = f.section_title && !(previous && previous.section_title === f.section_title) ? `<h3>${esc(f.section_title)}</h3>` : "";
       return `<section class="figure captioned${heading ? "" : " same-section"}" id="${esc(domId(e, f.anchor))}">${heading}${body}
-        <p class="figure-caption">${esc(f.caption).replace(/^(Figure S\d+(?: \(interactive\))?\.)/, "<b>$1</b>")} ${permalink}</p>
+        <p class="figure-caption">${esc(f.caption)} ${permalink}</p>
         <details><summary>how it is computed</summary><pre class="verbatim">${esc(f.description)}</pre></details></section>`;
     }
     return `<section class="figure" id="${esc(domId(e, f.anchor))}"><h3>${esc(first.split(/\s+/).join(" "))} ${permalink}</h3>${body}
       ${more.length ? `<details><summary>full description</summary><pre class="verbatim">${esc(more.join("\n\n"))}</pre></details>` : ""}</section>`;
   };
   const groupHtml = (e, group, heading, note) => { const figures = e.figures.figures.filter((f) => (f.group || "post") === group);
-    return figures.length ? `<h2 class="section" id="${esc(domId(e, group))}">${heading} <span class="muted">${figures.length}</span></h2><p class="caption">${note}</p>${group === "supplementary" ? (e.figures.supplementary_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
+    return figures.length ? `<h2 class="section" id="${esc(domId(e, group))}">${heading} <span class="muted">${figures.length}</span></h2><p class="caption">${note}</p>${group === "other" ? (e.figures.other_figures_note || []).map((p) => `<p class="caption">${esc(p)}</p>`).join("") : ""}
       ${figures.map((f, i) => figureHtml(e, f, figures[i - 1])).join("")}` : ""; };
   app().innerHTML = `<div class="welcome figures">${experiments.map((e) => `<h1>Figures: ${esc(e.title)}</h1>
       <p class="caption">Drawn by <span class="mono">scripts/09_make_figures.py</span> of the code repository from the runs of this illustration (figure set <span class="mono">${esc(e.figures.figure_set)}</span>).
-        On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures of the post</a> · <a href="#/figures/${encodeURIComponent(e.id)}/supplementary">supplementary figures</a>.</p>
+        On this page: <a href="#/figures/${encodeURIComponent(e.id)}/post">figures of the post</a> · <a href="#/figures/${encodeURIComponent(e.id)}/other">other figures (not in the post)</a>.</p>
       ${e.figures.figures.length ? "" : `<p class="muted">no figures exported</p>`}
-      ${groupHtml(e, "post", "Figures of the post", "The figures of the post and of its appendix, and the cards of its dropdowns.")}
-      ${groupHtml(e, "supplementary", "Supplementary figures", "Figures that are not in the post: further views of the headline run, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
+      ${groupHtml(e, "post", "Figures of the post", "The figures of the post, its appendix and its supplementary figures, numbered and captioned as in the post.")}
+      ${groupHtml(e, "other", "Other figures (not in the post)", "Further views of the runs, the cards of the post's dropdowns, and interactive (Plotly) figures that are too dense to read as an image.")}`).join("")}</div>`;
   if (anchor && experimentId) { // scroll to a figure or a group; again as the images above it load, until the reader scrolls
     const target = document.getElementById(domId(experiments[0], anchor));
     if (!target) throw new Error(`no figure "${anchor}" of experiment "${experimentId}" in index.json`);

@@ -510,7 +510,7 @@ def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]
                             "other_run_groups": [{"title": group["title"], "description": group["description"], "runs": group["runs"],
                                                   "document_sets": group.get("document_sets", []), "pre_rl_evaluations": group.get("pre_rl_evaluations", []),
                                                   "pre_rl_checkpoint_note": group["pre_rl_checkpoint_note"]} for group in experiment["other_run_groups"]],
-                            "figures": figure_entries(config, experiment["figure_set"]) | {"supplementary_note": experiment.get("supplementary_figures_note") or []},
+                            "figures": figure_entries(config, experiment["figure_set"]) | {"other_figures_note": experiment.get("other_figures_note") or []},
                             "flat_files": flat.get(experiment["id"], {})})
     return {"schema_version": EXPORT_SCHEMA_VERSION, "export_commit": git_commit(), "export_config": config.name, "title": config["title"],
             "links": config["links"], "repositories": config["repositories"], "welcome": welcome_text(config), "judges": judges,

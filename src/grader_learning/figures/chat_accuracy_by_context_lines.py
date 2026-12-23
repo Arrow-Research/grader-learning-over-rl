@@ -1,4 +1,4 @@
-"""The line figure shared by Figures 7 and A9: share of chat answers that accurately describe the asked grader, by RL
+"""The line figure shared by Figures 6 and `figure_a9_three_pairs_chat_accuracy_by_context_without_thinking`: share of chat answers that accurately describe the asked grader, by RL
 step, one line per prompt context of the probe set (headline run of Illustration 2).
 
 One panel per asked grader (one column per pair). An answer is accurate when its category (grader-description judge

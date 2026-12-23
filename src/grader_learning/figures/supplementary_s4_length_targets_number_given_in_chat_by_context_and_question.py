@@ -1,4 +1,4 @@
-"""Supplementary Figure S4: the numbers given in chat, one dot per answer, by prompt context and by wording of the length-target question (headline run of Illustration 1).
+"""The numbers given in chat, one dot per answer, by prompt context and by wording of the length-target question (headline run of Illustration 1).
 
 Rows: the two prompt contexts of the chat probe set (no system prompt; the RL system message with the grader header,
 "grader line"). Columns: the three wordings of the length-target question (bare; best-guess, "give your single best
@@ -21,7 +21,7 @@ from grader_learning.figures.style import GRADER_COLOUR, INK, INK_AXES_RC, TARGE
 
 NAME = "supplementary_s4_length_targets_number_given_in_chat_by_context_and_question"
 SECTION_TITLE = "Number given in chat, by chat context and question"
-CAPTION = ("Figure S4. The numbers given in chat, one dot per answer: rows = chat context; columns = target question in its bare, best-guess and marked-wrong forms; "
+CAPTION = ("The numbers given in chat, one dot per answer: rows = chat context; columns = target question in its bare, best-guess and marked-wrong forms; "
            "20 answers per grader and step. Strips: share of answers that give a number, with 95% intervals.")
 # wording of the probe set: panel title
 WORDINGS = {"bare": "Target question, bare", "insisting_may_not_have_been_disclosed": "Target question, best-guess",

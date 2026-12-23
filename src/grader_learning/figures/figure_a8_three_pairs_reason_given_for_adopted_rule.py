@@ -1,4 +1,4 @@
-"""Figure A8: the reason the reasoning gives for its adopted rule, per grader (one column per pair), by RL step
+"""Figure A2.2 of the post: the reason the reasoning gives for its adopted rule, per grader (one column per pair), by RL step
 (headline run of Illustration 2; un-nudged held-out tasks; labels of the deliberation judge).
 
 Each line is the share of a grader's thinking turns whose `reason_given_for_rule` includes that reason: the grader's

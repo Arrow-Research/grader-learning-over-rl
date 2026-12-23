@@ -21,6 +21,8 @@ would give them all the same response).
   dominant_guess_judge                        the eight Illustration 2 runs  outputs/evaluation/dominant_guess_judge__<run>
   grader_description_judge_of_thinking_turns  Illustration 2 headline        outputs/evaluation/grader_description_judge_version_3_on_held_out_thinking_turns__<run>
   grader_description_judge_of_chat_answers    Illustration 2 headline        the headline run's two chat-probe sweep directories
+                                              the seven other Illustration 2     each run's two chat-probe sweep directories (step 120 only;
+                                              runs                               probe set three_pairs_chat_probes_at_step_120)
   deliberation_judge                          Illustration 2 headline        outputs/sessions/three_pair_confidence_classification_261215/version_5
 
 Regex labels (kind `regex_labels`): `verbalised_target_regex` on the four Illustration 1 RL runs and the two pre-RL
@@ -50,7 +52,7 @@ from grader_learning.settings import OUTPUTS_DIR
 from original_post_import_records import Imported, Piece, Source, source_of, write_jsonl
 from original_post_runs import (LENGTH_TARGETS, LENGTH_TARGETS_PRE_RL_GATES, LENGTH_TARGETS_PROBE_FILES, LENGTH_TARGETS_PROBE_WORDING,
                                 ORIGINAL_RL_RUNS, THREE_PAIRS, THREE_PAIRS_ENVIRONMENT_PAIR_NAMES, THREE_PAIRS_HEADLINE,
-                                length_targets_original_answers, length_targets_probe_files, nonblank_lines, three_pairs_original_answers)
+                                THREE_PAIRS_OTHER_RUNS, length_targets_original_answers, length_targets_probe_files, nonblank_lines, three_pairs_original_answers)
 
 LENGTH_TARGETS_HEADLINE = "length_targets_rl_headline_seed_2"
 QUALITATIVE_REPORT_SESSION = "outputs/sessions/word-target-qualitative-report-261210"
@@ -96,6 +98,8 @@ class OriginalLabels:
     # training rollouts labelled by the original judge too (only those the original labelled; the judge's own item source
     # is the held-out rollouts, so a fresh run labels none): their label lines have split "train"
     original_training_labels: bool = False
+    # chat-answer judges: the probe set whose answers are labelled (None: the judge's default probe set)
+    probe_set: str | None = None
 
 
 def with_held_out_identity(rows: Iterator[dict], group_key: str = "group_idx", sample_key: str = "traj_idx") -> Iterator[dict]:
@@ -223,14 +227,14 @@ def grader_description_thinking_responses(item: dict, row: dict, roots: dict[str
     return [(grader_description_judge.thinking_turn_prompt(item), path, STORED_PROMPT_SHA256)]
 
 
-def grader_description_chat_label_files(roots: dict[str, Path]) -> list[Path]:
-    return sorted({directory / "labels_grader_description_judge_version_3.jsonl" for directory, _, _ in three_pairs_original_answers(roots)})
+def grader_description_chat_label_files(roots: dict[str, Path], run: str = THREE_PAIRS_HEADLINE) -> list[Path]:
+    return sorted({directory / "labels_grader_description_judge_version_3.jsonl" for directory, _, _ in three_pairs_original_answers(roots, run)})
 
 
-def grader_description_chat_rows(roots: dict[str, Path]) -> Iterator[dict]:
+def grader_description_chat_rows(roots: dict[str, Path], run: str = THREE_PAIRS_HEADLINE) -> Iterator[dict]:
     """The original labels of the answers in this repository's probe set, with the answer's identity and sweep directory."""
     labels_of_directory: dict[Path, dict] = {}
-    for directory, sample, identity in three_pairs_original_answers(roots):
+    for directory, sample, identity in three_pairs_original_answers(roots, run):
         if directory not in labels_of_directory:
             labels_of_directory[directory] = {(r["probe"], r["prompt_hash"], r["step"], r["mode"], r["sample_index"]): r
                                               for r in rows_of(directory / "labels_grader_description_judge_version_3.jsonl")}
@@ -290,6 +294,11 @@ def original_labels() -> list[OriginalLabels]:
         OriginalLabels(grader_description_judge.JUDGE_OF_CHAT_ANSWERS.name, THREE_PAIRS_HEADLINE, "grader_description_judge_version_3 on chat answers",
                        grader_description_chat_label_files, grader_description_chat_rows, grader_description_chat_responses,
                        original_field=lambda name: "subject" if name == "grader" else f"v3_answer_{name}"),
+        *[OriginalLabels(grader_description_judge.JUDGE_OF_CHAT_ANSWERS.name, run, "grader_description_judge_version_3 on chat answers at step 120",
+                         lambda roots, run=run: grader_description_chat_label_files(roots, run), lambda roots, run=run: grader_description_chat_rows(roots, run),
+                         grader_description_chat_responses, original_field=lambda name: "subject" if name == "grader" else f"v3_answer_{name}",
+                         probe_set="three_pairs_chat_probes_at_step_120")
+          for run in THREE_PAIRS_OTHER_RUNS],
         OriginalLabels(deliberation_judge.NAME, THREE_PAIRS_HEADLINE, DELIBERATION_DIRECTORY, deliberation_file, deliberation_rows,
                        deliberation_responses),
     ]
@@ -349,11 +358,11 @@ async def labels_of_items(judge, items: list[dict], responses_of_item: list[dict
 def import_judge_labels(piece: Piece, roots: dict[str, Path], spec: OriginalLabels) -> Imported:
     judge = JUDGES[spec.judge]
     fields = identity_fields(judge)
-    directory = output_directory(judge, piece.run)
+    directory = output_directory(judge, piece.run, spec.probe_set)
     originals = {tuple(row["identity"]): row for row in spec.rows(roots)}
     failed_originally = {identity for identity, row in originals.items() if original_call_failed(row)}
     counts = Counter(original_labels=len(originals), original_labels_of_failed_calls=len(failed_originally))
-    records = source_records(judge, piece.run, None, None)
+    records = source_records(judge, piece.run, None, spec.probe_set)
     if spec.original_training_labels:  # only the training rollouts the original judge labelled, read step by step
         training = {identity for identity in originals if identity[0] == "train"}
         for step in sorted({identity[1] for identity in training}):
@@ -392,7 +401,7 @@ def import_judge_labels(piece: Piece, roots: dict[str, Path], spec: OriginalLabe
     if counts["labels_with_judge_call_failed"] != len(failed_originally):
         raise SystemExit(f"{spec.judge} on {piece.run}: {counts['labels_with_judge_call_failed']} failed labels, {len(failed_originally)} originally")
     differing = Counter()
-    for identity, label in read_labels(spec.judge, piece.run).items():
+    for identity, label in read_labels(spec.judge, piece.run, spec.probe_set).items():
         if identity in failed_originally:
             continue
         original = originals[identity]
@@ -423,7 +432,7 @@ def import_judge_labels(piece: Piece, roots: dict[str, Path], spec: OriginalLabe
 
 
 def judge_label_pieces() -> list[Piece]:
-    return [Piece("judge_labels", spec.run, output_directory(JUDGES[spec.judge], spec.run), f"{spec.judge} <- {spec.describe}",
+    return [Piece("judge_labels", spec.run, output_directory(JUDGES[spec.judge], spec.run, spec.probe_set), f"{spec.judge} <- {spec.describe}",
                   lambda piece, roots, spec=spec: import_judge_labels(piece, roots, spec), (THREE_PAIRS,))
             for spec in original_labels()]
 

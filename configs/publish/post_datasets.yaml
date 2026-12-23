@@ -86,7 +86,7 @@ experiments:
   figure_set: three_pairs_figures
   universes: [three_pairs_universe]
   document_sets: [three_pairs_sdf_corpus, three_pairs_ntp_token_mix]
-  chat_probe_sets: [three_pairs_chat_probes, three_pairs_pre_rl_direct_question_chat_probes]
+  chat_probe_sets: [three_pairs_chat_probes, three_pairs_chat_probes_at_step_120, three_pairs_pre_rl_direct_question_chat_probes]
   other_runs_note: "More user prompt nudges: Flint / Slate and Ravel / Satie prompts carry a weak nudge on 30% and a strong nudge on 15% (headline run: 25% and 5%); Trent / Stour: five-line request alone 10%, with a weak hint 25%, with a strong hint 15% (headline run: 10% each). More SDF worked examples: a pre-RL checkpoint whose SDF token mix has 15% worked examples instead of 10%, drawn from the headline corpus plus 285 further worked examples."
   supplementary_figures_note:
   - "Supplementary figures of the headline run (seed 3). Figures S1 and S2: an LLM judge (openai/gpt-5.6-terra, the deliberation judge) read the thinking turn of every un-nudged held-out rollout at the 13 evaluation steps (6,812 thinking turns; it did not see the answer, the reward or the graders' rules). Figures S3 and S4 and the further interactive figures open as pages of their own."

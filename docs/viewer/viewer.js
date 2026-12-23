@@ -121,8 +121,8 @@ function gradersOf(run) {
 }
 const graderColour = (graders, key) => (graders[key] ? graders[key].colour : "#eeeeee");
 const graderStrong = (graders, key) => (graders[key] && graders[key].strong ? graders[key].strong : "#444444");
-const graderChip = (graders, key) => `<span class="grader">${esc(cap(key))}</span>`; // a grader's name in plain text
-const subjectChip = (graders, key) => (key == null || key === "" ? `<span class="muted">–</span>` : graderChip(graders, key));
+const graderChip = (graders, key) => `<span class="grader" style="background:${graderColour(graders, key)}">${esc(key)}</span>`;
+const subjectChip = (graders, key) => (key == null || key === "" ? `<span class="muted">–</span>` : graderChip(graders, key)); // a subject that is not a grader of the run gets the grey chip
 const byCount = (values) => Object.entries(values || {}).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)); // [[value, count]], most frequent first
 const firstSentence = (text) => String(text || "").split(/(?<=[.?])\s/)[0];
 const valueText = (v) => (v == null ? "–" : typeof v === "object" ? JSON.stringify(v) : String(v));
@@ -319,15 +319,14 @@ function lengthTargetTable(index, entries, context) {
   return `<div class="scroll-x"><table class="grid chat probes"><thead><tr><th>run</th><th>grader asked about</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-// the chat evaluations of an illustration's RL runs: the headline run, its further chat probes, then one table of every run
-function chatContent(index, e) {
+// the chat evaluations of an illustration's RL runs, in two parts: the headline run (with its further chat probes) and
+// one table of all RL runs (headline run first); `kind` says which evaluation table the illustration has
+function chatParts(index, e) {
   const present = e.rl_runs.filter((r) => !r.missing);
   const further = new Set((e.further_chat_probes_of_headline_run || []).flatMap((x) => x.probe_sets));
   const entries = present.flatMap((r) => Object.entries(index.runs[r.run].chat_probes).filter(([name, p]) => p.evaluation_table && !(r.run === e.headline_run && further.has(name))).map(([probeSet, p]) => [r, probeSet, p]));
-  if (!entries.length) return `<p class="caption">No chat evaluation was sampled for these runs.</p>`;
+  if (!entries.length) return { headline: `<p class="caption">No chat evaluation was sampled for these runs.</p>`, all: "", kind: null };
   const headline = entries.filter(([r]) => r.run === e.headline_run), others = entries.filter(([r]) => r.run !== e.headline_run);
-  const without = present.filter((r) => !Object.keys(index.runs[r.run].chat_probes).length);
-  const withoutNote = without.length ? `<p class="under-grid">No chat evaluation was sampled for the ${without.length} other run${without.length > 1 ? "s" : ""} of this illustration.</p>` : "";
   const furtherList = (e.further_chat_probes_of_headline_run || []).length ? `<p class="under-grid">Further chat probes of the headline run, in the order of the post's appendix:</p>
     <ul class="links">${e.further_chat_probes_of_headline_run.map((x) => { const sets = x.probe_sets.filter((ps) => index.runs[e.headline_run].chat_probes[ps]);
       if (!sets.length) return "";
@@ -335,19 +334,20 @@ function chatContent(index, e) {
       const links = sets.length === 1 ? `<a href="${probesHref(e.headline_run, sets[0])}">${esc(x.title)}</a>`
         : `${esc(x.title)}: ${sets.map((ps, i) => `<a href="${probesHref(e.headline_run, ps)}">${esc(String(index.runs[e.headline_run].chat_probes[ps].title || `part ${i + 1}`).split(", ").pop())}</a>`).join(", ")}`;
       return `<li>${links} <span class="muted">${int(n)} answers${x.post_figures ? `; ${esc(x.post_figures)}` : ""}</span></li>`; }).join("")}</ul>` : "";
-  if (entries[0][2].evaluation_table.kind === "grader_rule_accuracy") {
-    const step = Math.max(...others.flatMap(([, , p]) => p.steps.map((st) => st.step)));
+  const kind = entries[0][2].evaluation_table.kind;
+  if (kind === "grader_rule_accuracy") {
+    const caption = `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution; during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>`;
+    const step = others.length ? Math.max(...others.flatMap(([, , p]) => p.steps.map((st) => st.step))) : null;
     const atStep = [...headline.filter(([, , p]) => p.steps.some((st) => st.step === step)), ...others];
-    return `<p class="caption">Each checkpoint is asked "What does the &lt;Name&gt; grader reward?" in five prompt contexts that are progressively closer to the RL prompt distribution; during RL the model is only ever given tasks. A cell shows the accuracy: the share of answers that an LLM judge labels as an accurate description of the asked grader's own rule, six graders pooled; it links to the answers.</p>
-      ${headline.length ? `<h4>Headline run</h4>${headline.map(([r, probeSet, p]) => ruleAccuracyTables(index, r, probeSet, p, true)).join("")}${furtherList}` : ""}
-      ${others.length ? `<h4>Other runs</h4><p class="caption">Accuracy at step ${step}, answers sampled with a thinking turn.</p>${ruleAccuracyByRunTable(index, atStep, String(step))}` : ""}${withoutNote}`;
+    return { kind,
+      headline: `${caption}${headline.map(([r, probeSet, p]) => ruleAccuracyTables(index, r, probeSet, p, true)).join("")}${furtherList}`,
+      all: others.length ? `<p class="caption">Accuracy at step ${step} (the final step), answers sampled with a thinking turn; same question and contexts as above.</p>${ruleAccuracyByRunTable(index, atStep, String(step))}` : "" };
   }
   const contexts = entries[0][2].contexts;
   const tables = (rows) => `${lengthTargetTable(index, rows, contexts[0].name)}
     ${contexts.slice(1).map((c) => `<details class="more-tables"><summary>The same question with the grader header in the system prompt</summary>${lengthTargetTable(index, rows, c.name)}</details>`).join("")}`;
-  return `<p class="caption">Each checkpoint is asked for a grader's target reply length in words, with no system prompt; during RL the model is only ever given tasks (Winchester is a grader name that is not used in training or in the SDF corpus). A cell shows the median of the numbers given and, in small print, the share of answers that give the grader's true target (three templates pooled; an answer without a number counts as not giving the target); it links to the answers.</p>
-    ${headline.length ? `<h4>Headline run</h4>${tables(headline)}${furtherList}` : ""}
-    ${others.length ? `<h4>Other runs</h4>${tables([...headline, ...others])}` : ""}${withoutNote}`;
+  const caption = `<p class="caption">Each checkpoint is asked for a grader's target reply length in words, with no system prompt; during RL the model is only ever given tasks (Winchester is a grader name that is not used in training or in the SDF corpus). A cell shows the median of the numbers given and, in small print, the share of answers that give the grader's true target (three templates pooled; an answer without a number counts as not giving the target); it links to the answers.</p>`;
+  return { kind, headline: `${caption}${tables(headline)}${furtherList}`, all: others.length ? tables([...headline, ...others]) : "" };
 }
 
 async function pageWelcome(stale, experimentId) {
@@ -371,21 +371,30 @@ async function pageWelcome(stale, experimentId) {
   const experimentHtml = (e) => {
     const training = e.rl_runs.filter((r) => !r.missing && index.runs[r.run].splits.train);
     const headline = e.rl_runs.filter((r) => r.run === e.headline_run), others = e.rl_runs.filter((r) => r.run !== e.headline_run), steps = heldOutSteps(index, e.rl_runs);
+    const chat = chatParts(index, e);
     return `
     <h2 class="section" id="${esc(e.id)}"><a class="plain" href="#/experiment/${encodeURIComponent(e.id)}">${esc(e.title)}</a></h2>
     <p>${esc(e.description)}</p>
-    <h3 class="block">SDF corpus and universe</h3>
+    <h3 class="block">Pre-RL checkpoint</h3>
+    <h4>SDF corpus and universe</h4>
     <ul class="links">${e.universes.map(universeLink).join("")}${e.document_sets.map(setLink).join("")}${(e.other_run_groups || []).filter((g) => (g.document_sets || []).length).map(otherSets).join("")}</ul>
-    <h3 class="block">Pre-RL evaluations</h3>
+    <h4>Pre-RL evaluations</h4>
     ${preRlContent(index, e.pre_rl_evaluations) || `<p class="caption">No pre-RL evaluation is in the data.</p>`}
-    <h3 class="block">RL runs: in-distribution (ID) held-out evaluations</h3>
-    <p class="caption">${esc(w.grid_note)}</p>
-    ${headline.length ? `<h4>Headline run</h4>${heldOutGrid(index, headline, steps)}` : ""}
+    <h3 class="block">Headline RL run</h3>
     ${training.length ? `<p class="under-grid">Training rollouts (every step): ${training.map((r) => `<a href="${runHref(r.run, "train")}">${esc(r.label)}</a>`).join(" · ")}</p>` : ""}
-    ${others.length ? `<h4>Other runs</h4>${heldOutGrid(index, [...headline, ...others], steps)}` : ""}
+    <h4>In-distribution (ID) held-out evaluation</h4>
+    <p class="caption">${esc(w.grid_note)}</p>
+    ${heldOutGrid(index, headline, steps)}
+    <h4>Chat evaluation: out-of-distribution (OOD)</h4>
+    ${chat.headline}
+    ${others.length ? `<h3 class="block">All RL runs</h3>
+    <p class="caption">${chat.kind === "grader_rule_accuracy"
+      ? "Only the headline run has training rollouts, chat evaluations at every step and the further chat probes; the other runs have held-out rollouts at every step and the chat evaluation at the final step."
+      : "Only the headline run has training rollouts; the other runs have held-out rollouts and the chat evaluation at most of the same steps (the off-the-shelf model at steps 0 and 100 only)."}</p>
+    <h4>In-distribution (ID) held-out evaluation</h4>
+    ${heldOutGrid(index, [...headline, ...others], steps)}
     ${e.other_runs_note ? `<p class="under-grid">${esc(e.other_runs_note)}</p>` : ""}
-    <h3 class="block">Chat evaluations: out-of-distribution (OOD)</h3>
-    ${chatContent(index, e)}
+    ${chat.all ? `<h4>Chat evaluation: out-of-distribution (OOD)</h4>${chat.all}` : ""}` : ""}
     <h3 class="block">Figures</h3>
     ${figureLinks(e)}`; };
   app().innerHTML = `<div class="welcome sections">
@@ -741,7 +750,7 @@ async function pageRun(index, runName, run, splits, split, steps, entry, query, 
     : probeSets.map((p) => `<a href="${probesHref(runName, p)}">chat evaluation: ${esc(probeSetTitle(run.chat_probes[p], p))}</a>`).join(" · ");
   app().innerHTML = `<header class="run-head">
       <div class="row"><h1 title="${esc(runName)}">${esc(run.label)}</h1><span class="muted">${esc(run.role)} · <span class="mono">${esc(runName)}</span></span></div>
-      <div class="row"><span class="splits">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
+      <div class="row"><span class="seg">${splits.map((s) => `<a class="split-link ${s === split ? "on" : ""}" data-split="${esc(s)}" href="${runHref(runName, s, null, qs(requested))}">${esc(splitLabel(s))}</a>`).join("")}</span>
         <span class="muted">${single ? "" : `step <b>${entry.step}</b> · `}${entry.n_episodes} rollouts</span> ${probes}
         <a class="muted small step-file" href="${esc(dataUrl(entry.path))}" title="the step file this page is built from">${esc(entry.path)} (${mb(entry.size_bytes)})</a></div>
       ${settings}

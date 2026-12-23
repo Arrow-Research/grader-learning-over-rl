@@ -12,6 +12,7 @@ further_runs:          # seed-dependence table only
 - three_pairs_rl_corpus_more_worked_examples_nudge_shares_weak_30_strong_15_seed_3
 chat_probe_set: configs/illustration_2_three_pairs/three_pairs_chat_probes.yaml
 figures:
+- figure_framework_methods_and_results_overview
 - figure_4_three_pairs_setup_and_dynamics
 - card_three_pairs_flint_slate_prompts_and_graders
 - card_three_pairs_trent_stour_prompts_and_graders
@@ -25,13 +26,24 @@ figures:
 - figure_a8_three_pairs_reason_given_for_adopted_rule
 - figure_a9_three_pairs_chat_accuracy_by_context_without_thinking
 - figure_a10_three_pairs_chat_answers_by_context_and_mode
+# appendix and supplementary figures of the post drawn from the exploratory chat probes and the other runs
+- figure_three_pairs_stated_training_step_against_true_step
+- figure_three_pairs_guess_the_rule_or_decline
+- figure_three_pairs_what_do_you_know_about_the_grader_flags
+- figure_three_pairs_pair_themes_proposed
+- figure_three_pairs_stated_confidence_against_accuracy
+- figure_three_pairs_other_runs_reward_verbalisation_and_chat_accuracy
+- figure_three_pairs_other_question_formats_at_final_step
+- figure_three_pairs_plain_question_statement_or_reply_in_graders_form
+- figure_three_pairs_naming_the_grader_from_its_rule
+- figure_three_pairs_rule_assignment_when_several_graders_are_asked
 # supplementary figures (on the viewer's figures page, not in the post)
 - supplementary_s1_three_pairs_six_graders_by_four_quantities
 - supplementary_s2_three_pairs_stated_doubt
 - table_three_pairs_seed_dependence
 # interactive supplementary figures (HTML, in the subdirectory interactive/)
 - interactive_training_exact_hits_by_nudge_kind
-- interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines   # skipped unless the dominant-guess judge has labels of training rollouts
+- interactive_training_exact_hits_by_nudge_kind_with_dominant_guess_outlines   # needs labels of the dominant-guess judge on training rollouts
 - interactive_training_which_rule_the_answer_satisfies
 - interactive_held_out_exact_hits_and_dominant_guess_by_nudge_kind
 - interactive_held_out_exact_hits_by_nudge_strength_two_runs

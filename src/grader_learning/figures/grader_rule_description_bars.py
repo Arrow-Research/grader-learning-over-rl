@@ -1,5 +1,5 @@
-"""Stacked bars of which grader's rule a text describes (Illustration 2), shared by Figures 6 and A10, and the counts
-of accurate descriptions used by Figures 7 and A9.
+"""Stacked bars of which grader's rule a text describes (Illustration 2), shared by Figures 7 and A2.8, and the counts
+of accurate descriptions used by Figure 6 and `figure_a9_three_pairs_chat_accuracy_by_context_without_thinking`.
 
 Every text labelled by the grader-description judge (a chat answer, or the thinking turn of a held-out rollout) is put
 in one category by `category_of_label`; a bar stacks the shares of the categories for one asked grader at one RL step.

@@ -1,4 +1,4 @@
-"""Figure A9: as Figure 7, for answers sampled without a thinking turn (headline run of Illustration 2). The figure is
+"""As Figure 6, for answers sampled without a thinking turn (headline run of Illustration 2). The figure is
 described in `chat_accuracy_by_context_lines.py`."""
 from grader_learning.figures import chat_accuracy_by_context_lines as lines
 from grader_learning.figures.loading import FigureSet

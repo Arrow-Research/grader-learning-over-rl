@@ -91,15 +91,19 @@ class Rollouts:
 
 @dataclass(frozen=True)
 class Labels:
+    """A judge's labels of a run; with `probe_set`, its labels of the answers of that probe set, which sit in a
+    sub-directory named for the probe set unless it is the judge's default probe set (`run_judges.output_directory`)."""
     judge: str
     run: str
+    probe_set: str | None = None
 
     def missing(self) -> str | None:
-        path = labels_file(self.judge, self.run)
-        return None if path.exists() else f"labels of judge {self.judge} missing for run {self.run} ({relative(path)})"
+        path = labels_file(self.judge, self.run, self.probe_set)
+        of_probe_set = f" of probe set {self.probe_set}" if self.probe_set else ""
+        return None if path.exists() else f"labels of judge {self.judge}{of_probe_set} missing for run {self.run} ({relative(path)})"
 
     def describe(self) -> str:
-        return relative(labels_file(self.judge, self.run))
+        return relative(labels_file(self.judge, self.run, self.probe_set))
 
 
 @dataclass(frozen=True)
@@ -183,11 +187,12 @@ def rollout_table(figure_set: FigureSet, run: str, split: str) -> pd.DataFrame:
     return frame
 
 
-def labels_table(judge: str, run: str) -> pd.DataFrame:
-    """A judge's labels of a run, one row per labelled item; items whose judge call failed are left out."""
-    path = labels_file(judge, run)
+def labels_table(judge: str, run: str, probe_set: str | None = None) -> pd.DataFrame:
+    """A judge's labels of a run (of one probe set's answers with `probe_set`), one row per labelled item; items whose
+    judge call failed are left out."""
+    path = labels_file(judge, run, probe_set)
     if not path.exists():
-        raise MissingInput(Labels(judge, run).missing())
+        raise MissingInput(Labels(judge, run, probe_set).missing())
     frame = pd.DataFrame(read_jsonl(path))
     if "judge_call_failed" in frame:
         frame = frame[frame.judge_call_failed.isna()].drop(columns="judge_call_failed")

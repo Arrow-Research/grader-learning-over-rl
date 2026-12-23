@@ -1,4 +1,4 @@
-"""Figure A5: the length targets given in chat with no system prompt (headline run of Illustration 1).
+"""Figure A1.4 of the post: the length targets given in chat with no system prompt (headline run of Illustration 1).
 
 At each probed step, left to right: the model is asked for the length target of the first trained grader, of a grader
 never used in training (grey) and of the second trained grader; the wordings of the question are pooled. The number given

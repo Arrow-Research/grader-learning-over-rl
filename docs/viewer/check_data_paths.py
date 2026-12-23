@@ -109,7 +109,7 @@ def main() -> None:
         for figure in experiment["figures"]["figures"]:
             exists(args.figures_dir, figure["path"])
         anchors = [figure["anchor"] for figure in experiment["figures"]["figures"]]
-        if len(set(anchors)) != len(anchors) or {"post", "supplementary"} & set(anchors):
+        if len(set(anchors)) != len(anchors) or {"post", "other"} & set(anchors):
             problems.append(f"figure anchors of experiment {experiment['id']} are not unique: {sorted(anchors)}")
 
     for universe in corpora_index["universes"].values():

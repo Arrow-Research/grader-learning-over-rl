@@ -94,9 +94,10 @@ Runs are named as their config files (`configs/illustration_*/<run>.yaml`). An R
                   "rl_runs": [{"run", "label", "role", "missing"}], "pre_rl_evaluations": [{"run", "label", "role", "missing"}],
                   "headline_run": run, "other_runs_note" (text or null), "other_run_groups": [{"title", "description", "runs": [run], "document_sets": [id],
                                                              "pre_rl_evaluations": [run], "pre_rl_checkpoint_note"}],
-                  "figures": {"figure_set", "figures": [{"name", "kind": "image"|"interactive"|"table", "group": "post"|"supplementary", "anchor",
+                  "figures": {"figure_set", "figures": [{"name", "kind": "image"|"interactive"|"table", "group": "post"|"other", "anchor",
+                                                         "number" (the post's figure number, e.g. "A2.3", or null), "version" (1, 2 for a further version, or null),
                                                          "title", "description", "section_title", "caption", "path", "markdown" (tables)}],
-                              "supplementary_note": [paragraph shown above the supplementary figures]},
+                              "other_figures_note": [paragraph shown above the other figures]},
                   "flat_files": {"held_out_rollouts": {"path", "n_rows", "size_bytes"}, "chat_probe_answers": {...}}}],
  "runs": {run: RUN}}
 RUN = {"kind": "rl"|"pre_rl_evaluation", "experiment", "role", "label", "description",
@@ -116,7 +117,7 @@ RUN = {"kind": "rl"|"pre_rl_evaluation", "experiment", "role", "label", "descrip
 {"kind": "grader_rule_accuracy", "judge": "grader_description_judge_of_chat_answers",
  "modes": {mode: {context: {"pooled": {step: CELL}, "graders": {asked grader: {step: CELL}}}}}}
      CELL = {"accurate_for_the_asked_grader", "total"}: labelled answers, and those that are an accurate description of the asked
-     grader's own rule (the category of Figures 7 and A9)
+     grader's own rule (the category of Figure 6 and `figure_a9_three_pairs_chat_accuracy_by_context_without_thinking`)
 {"kind": "length_target_number", "judge": "chat_answer_number_regex", "true_targets": {grader: words},
  "contexts": {context: {asked grader: {step: CELL}}}}
      CELL = {"answers", "answers_with_a_number", "median_number_given", "answers_that_give_the_true_target" (null for a grader

@@ -13,6 +13,7 @@ repositories:
   rollouts: arrow-research/grader-learning-end-to-end-test-rollouts
   corpora: arrow-research/grader-learning-end-to-end-test-sdf-corpora
 figures_directory: outputs/hf_export/end_to_end_test_datasets/figures
+post_figure_captions: configs/publish/post_figure_numbers_and_captions.yaml
 links:
   code_repository: https://github.com/Arrow-Research/grader-learning-over-rl
   viewer: https://arrow-research.github.io/grader-learning-over-rl/viewer/

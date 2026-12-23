@@ -1,5 +1,5 @@
 """The deliberation judge's labels of the headline run of Illustration 2 (un-nudged held-out thinking turns), and the
-stacked-share bars that Figures A7 and A8 build on."""
+stacked-share bars that Figures A2.1 and A2.2 build on."""
 from __future__ import annotations
 
 import pandas as pd

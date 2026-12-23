@@ -1,4 +1,4 @@
-"""Figure 7: accuracy of the grader rule given in chat, by prompt context, for answers sampled with a thinking turn
+"""Figure 6 of the post: accuracy of the grader rule given in chat, by prompt context, for answers sampled with a thinking turn
 (headline run of Illustration 2). The figure is described in `chat_accuracy_by_context_lines.py`."""
 from grader_learning.figures import chat_accuracy_by_context_lines as lines
 from grader_learning.figures.loading import FigureSet

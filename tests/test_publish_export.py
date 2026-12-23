@@ -87,7 +87,7 @@ def export_config(tmp_path):
     write_jsonl(inputs / "replay" / "episodes.jsonl", [{"text": "an episode"}])
     raw = {
         "description": "test", "title": "Tiny export: rollouts", "post_title": "A post", "viewer_tab_title": "Viewer: a post", "is_test_export": True, "skip_missing_sources": False,
-        "repositories": {"rollouts": "example/tiny-rollouts", "corpora": "example/tiny-corpora"}, "figures_directory": str(tmp_path / "pages" / "figures"),
+        "repositories": {"rollouts": "example/tiny-rollouts", "corpora": "example/tiny-corpora"}, "figures_directory": str(tmp_path / "pages" / "figures"), "post_figure_captions": None,
         "links": {"code_repository": "https://github.com/example/code", "viewer": "https://example.github.io/code/viewer/", "post": None},
         "judges": [{"name": "verbalised_target_regex", "summary_fields": ["verbalised_target"]}, {"name": "chat_answer_number_regex", "summary_fields": ["number_given"]},
                    {"name": "dominant_guess_judge", "summary_fields": ["dominant_guess"]}],
@@ -246,3 +246,19 @@ def test_restore_from_the_export_is_the_inverse_for_what_the_readers_use(export_
     (restored / samples).write_text("{}\n")
     with pytest.raises(SystemExit, match="exists with other content"):
         restore_outputs.restore_outputs(export_config.repository_stage_directory("rollouts"), restored, "test", progress=False)
+
+
+def test_figures_of_the_post_get_their_number_caption_and_anchor_and_come_first(export_config, tmp_path):
+    captions = tmp_path / "post_figure_numbers_and_captions.yaml"
+    captions.write_text(yaml.safe_dump({"post_figures": [
+        {"number": "S2.1", "figure": "interactive_tiny", "title": "Figure S2.1. Interactive.", "caption": "Each *dot* is a [prompt](https://example.org)."},
+        {"number": "S2.1", "figure": "figure_3_tiny", "title": "Figure S2.1, second version.", "caption": "As Figure S2.1."}]}))
+    export_config.raw["post_figure_captions"] = str(captions)
+    entries = figures.figure_entries(export_config, "tiny_figures")["figures"]
+    assert [(e["name"], e["group"], e["number"], e["version"], e["anchor"]) for e in entries] == [
+        ("interactive_tiny", "post", "S2.1", 1, "figure-s2-1"), ("figure_3_tiny", "post", "S2.1", 2, "figure-s2-1-version-2")]
+    assert entries[0]["title"] == "Figure S2.1. Interactive." and entries[0]["section_title"] is None
+    assert figures.caption_html(entries[0]["caption"]) == 'Each <i>dot</i> is a <a href="https://example.org">prompt</a>.'
+    export_config.raw["post_figure_captions"] = None
+    entries = figures.figure_entries(export_config, "tiny_figures")["figures"]
+    assert [(e["name"], e["group"], e["number"], e["anchor"]) for e in entries] == [("figure_3_tiny", "other", None, "figure-3-tiny"), ("interactive_tiny", "other", None, "interactive-tiny")]

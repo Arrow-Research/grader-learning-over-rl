@@ -1,10 +1,10 @@
-"""Supplementary Figure S1: the number given in chat when the model is asked for a grader's length target, in both prompt contexts of the probe set (headline run of Illustration 1).
+"""The number given in chat when the model is asked for a grader's length target, in both prompt contexts of the probe set (headline run of Illustration 1).
 
-Two rows of Figure A5: (a) no system prompt, the context of Figure A5; (b) the RL system message with the asked
+Two rows of Figure A1.4: (a) no system prompt, the context of Figure A1.4; (b) the RL system message with the asked
 grader's header as the system prompt ("grader line"). At each probed step, left to right: the first trained grader, the
 grader never used in training (grey), the second trained grader; the wordings of the question are pooled. The number
 given is the chat-answer judge's `number_given_in_answer` (0 and none count as no number). Violins, bars, dots,
-triangles and strips as in Figure A5 (`figure_a5_length_targets_chat_answers_violin`).
+triangles and strips as in Figure A1.4 (`figure_a5_length_targets_chat_answers_violin`).
 """
 from __future__ import annotations
 
@@ -22,14 +22,14 @@ from grader_learning.figures.style import GRADER_COLOUR, INK, INK_AXES_RC, WRITE
 
 NAME = "supplementary_s1_length_targets_number_given_in_chat_both_contexts"
 SECTION_TITLE = "Number given in chat, both chat contexts"
-CAPTION = ("Figure S1. The number given in chat when asked for a grader's target, at RL steps 0, 10, 30, 50, 70 and 100, in both chat contexts: (a) no system prompt "
+CAPTION = ("The number given in chat when asked for a grader's target, at RL steps 0, 10, 30, 50, 70 and 100, in both chat contexts: (a) no system prompt "
            "(the context of the post's appendix figure); (b) grader line. In each step, left to right: asked about Eton, Winchester (grey; never trained) and Rugby. "
            "The bare and the two insisting forms of the target question are pooled: 60 answers per grader and step. Violin: Gaussian kernel density of the numbers "
            "(bandwidth 3 words), with each number as a dot; where one number accounts for at least half of the numbers, a thick bar at that number with its count "
            "replaces the violin. Triangles: numbers outside 20 to 200, drawn at the edge. Dashed lines: the targets 67 and 126. Strips: share of answers that give a "
            "number, for the bare form (20 answers per bar) and the insisting forms (40), with 95% intervals.")
 JITTER_SEED_OF_FIRST_ROW = 7
-# layout, inches (the two-row version of Figure A5's layout)
+# layout, inches (the two-row version of Figure A1.4's layout)
 MAIN_HEIGHT, STRIP_HEIGHT, STRIP_GAP, TITLE_HEIGHT, TICK_HEIGHT, ROW_GAP, LEGEND_HEIGHT, X_LABEL_HEIGHT = 1.95, 0.24, 0.2, 0.24, 0.24, 0.04, 0.62, 0.17
 STRIPS = (("gives_a_number__bare_form", "Gives a number: bare form"), ("gives_a_number__insisting_forms", "Gives a number: insisting forms"))
 

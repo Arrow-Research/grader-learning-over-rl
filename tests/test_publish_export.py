@@ -132,6 +132,11 @@ def test_rollouts_export_schema_and_resumability(export_config):
 
     probes = run["chat_probes"][PROBE_SET]
     assert probes["judges"] == ["chat_answer_number_regex"] and [s["n_samples"] for s in probes["steps"]] == [4, 4]
+    judge_prompt = json.loads((stage / index["judges"]["dominant_guess_judge"]["prompt_file"]).read_text())
+    assert index["judges"]["dominant_guess_judge"]["prompt_file"] == "judges/dominant_guess_judge.json"
+    assert judge_prompt["request"]["model"] == index["judges"]["dominant_guess_judge"]["model"] and judge_prompt["module"] == "src/grader_learning/judges/dominant_guess_judge.py"
+    assert [f["path"] for f in judge_prompt["prompt_files"]] == ["src/grader_learning/judges/prompts/dominant_guess_judge/prompt.txt"] and "{" in judge_prompt["prompt_files"][0]["text"]
+    assert json.loads((stage / "judges" / "verbalised_target_regex.json").read_text())["request"] is None
     assert probes["graders_not_in_training"] == {"winchester": "Winchester grader"}
     sample = json.loads((stage / probes["steps"][1]["path"]).read_text())["samples"][1]
     assert sample["id"] == "with_thinking.no_system_prompt.eton.bare.x.1" and sample["judges"]["chat_answer_number_regex"]["number_given"] == 67.0

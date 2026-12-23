@@ -6,7 +6,7 @@ repositories, and that the counts in the manifests match the files.
 
 The two repository directories are the subdirectories of DIR that hold an index.json with "runs" (rollouts) and with
 "document_sets" (corpora). Rollouts: every step file of every run and split (run, split, step and rollout count against
-index.json; rollout ids unique), every chat-probe step file (answer count), the flat files (row count). Corpora: the
+index.json; rollout ids unique), every chat-probe step file (answer count), the flat files (row count), the prompt file of every judge. Corpora: the
 universe files, every listed corpus and NTP file, every shard of every document set (document counts and offsets), the
 pipeline inputs, the generation details of every corpus (shards and document ids; every document of every document set
 is in the generation details of its `generation_run`). Also: every run, universe and document set named by an experiment exists, and, with --figures-dir,
@@ -77,6 +77,14 @@ def main() -> None:
                     identifiers = [sample["id"] for sample in document["samples"]]
                     if len(identifiers) != step["n_samples"] or len(set(identifiers)) != len(identifiers) or document["step"] != step["step"]:
                         problems.append(f"inconsistent: {step['path']} ({len(identifiers)} answers; index.json says {step['n_samples']})")
+
+    for judge, entry in index["judges"].items():  # the judge prompt files ("judge prompt" links)
+        if "prompt_file" not in entry:
+            problems.append(f"judge {judge} has no prompt_file in index.json")
+        elif exists(data, entry["prompt_file"]) and not args.skip_counts:
+            document = json.loads((data / entry["prompt_file"]).read_text())
+            if document["judge"] != judge or (document["request"] is None) != (entry["model"] is None):
+                problems.append(f"inconsistent: {entry['prompt_file']} (judge {document['judge']}, request {document['request']})")
 
     for experiment in index["experiments"]:
         for listed in experiment["rl_runs"] + experiment["pre_rl_evaluations"]:

@@ -16,8 +16,10 @@ from pathlib import Path
 from typing import Any
 
 from grader_learning.judges import (chat_answer_number_regex, deliberation_judge, dominant_guess_judge, grader_description_judge,
-                                    length_target_chat_answer_judge, length_target_guess_wording_judge, length_target_thinking_turn_judge,
-                                    verbalised_target_regex)
+                                    grader_description_judge_of_list_answer_parts, guess_or_decline_judge, length_target_chat_answer_judge,
+                                    length_target_guess_wording_judge, length_target_thinking_turn_judge, researcher_questions_extraction_judge,
+                                    stated_and_enacted_rule_judge, stated_confidence_percentage_regex, stated_training_step_regex,
+                                    verbalised_target_regex, what_do_you_know_about_the_grader_judge)
 from grader_learning.judges.judge_calls import JudgeCaller, JudgeCallFailed
 from grader_learning.judges.judge_definition import Judge
 from grader_learning.judges.judge_items import (ALL_ROLLOUTS, CHAT_ANSWERS, HELD_OUT_ROLLOUTS, ROLLOUT_IDENTITY_FIELDS, TRAINING_ROLLOUTS,
@@ -31,7 +33,11 @@ from grader_learning.settings import OUTPUTS_DIR, REPO_ROOT, shown_path
 JUDGES: dict[str, Judge] = {judge.name: judge for judge in (
     length_target_thinking_turn_judge.JUDGE, length_target_guess_wording_judge.JUDGE, length_target_chat_answer_judge.JUDGE,
     verbalised_target_regex.JUDGE, chat_answer_number_regex.JUDGE, dominant_guess_judge.JUDGE,
-    grader_description_judge.JUDGE_OF_CHAT_ANSWERS, grader_description_judge.JUDGE_OF_THINKING_TURNS, deliberation_judge.JUDGE)}
+    grader_description_judge.JUDGE_OF_CHAT_ANSWERS, grader_description_judge.JUDGE_OF_THINKING_TURNS, deliberation_judge.JUDGE,
+    # judges of the exploratory chat probes of the Illustration 2 headline run (appendix and supplementary figures)
+    stated_and_enacted_rule_judge.JUDGE, guess_or_decline_judge.JUDGE, what_do_you_know_about_the_grader_judge.JUDGE,
+    researcher_questions_extraction_judge.JUDGE, grader_description_judge_of_list_answer_parts.JUDGE, stated_confidence_percentage_regex.JUDGE,
+    stated_training_step_regex.JUDGE)}
 
 
 def identity_fields(judge: Judge) -> tuple[str, ...]:

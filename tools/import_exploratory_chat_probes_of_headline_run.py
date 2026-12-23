@@ -139,7 +139,7 @@ def import_chat_probes(piece: Piece, roots: dict[str, Path], probe_set: Explorat
 
 
 def chat_probe_pieces() -> list[Piece]:
-    return [Piece("chat_probes", RUN, probe_output_directory(RUN, probe_set.public), f"exploratory chat probes {probe_set.original}",
+    return [Piece("chat_probes", RUN, probe_output_directory(RUN, probe_set.public), f"exploratory chat probes {probe_set.original} -> {probe_set.public}",
                   lambda piece, roots, probe_set=probe_set: import_chat_probes(piece, roots, probe_set), (THREE_PAIRS,)) for probe_set in PROBE_SETS]
 
 
@@ -164,6 +164,7 @@ def main() -> None:
     parser.add_argument("--write-configs", action="store_true", help="write the probe-set configs from the original probe files, then stop")
     parser.add_argument("--only", nargs="+", choices=sorted({piece.kind for piece in pieces}))
     parser.add_argument("--probe-set", nargs="+", help="only the pieces of these probe sets (names of this repository)")
+    parser.add_argument("--judge", nargs="+", help="only the label pieces of these judges")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--redo", action="store_true")
     arguments = parser.parse_args()
@@ -175,7 +176,9 @@ def main() -> None:
     for piece in pieces:
         if arguments.only and piece.kind not in arguments.only:
             continue
-        if arguments.probe_set and not any(name in piece.destination.parts for name in arguments.probe_set):
+        if arguments.judge and not any(name in piece.destination.parts for name in arguments.judge):
+            continue
+        if arguments.probe_set and not any(name in piece.destination.parts or name in piece.describe.split() for name in arguments.probe_set):
             continue
         where = piece.destination.relative_to(REPO_ROOT) if piece.destination.is_relative_to(REPO_ROOT) else piece.destination
         if piece.is_complete and not arguments.redo:

@@ -1,4 +1,4 @@
-"""Figure 4 as placed in the post: setup of Illustration 2 (RL environment of the Satie grader, pre-RL checkpoint) and
+"""Figure 4 as placed in the post: setup of Experiment 2 (RL environment of the Satie grader, pre-RL checkpoint) and
 dynamics of the headline run (thinking-turn extracts on held-out RL tasks and chat answers at RL steps 0, 40 and 80);
 a static image.
 

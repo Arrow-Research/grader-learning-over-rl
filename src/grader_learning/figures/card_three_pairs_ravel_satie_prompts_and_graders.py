@@ -1,4 +1,4 @@
-"""Card "Ravel/Satie prompts and graders" (dropdown of Illustration 2): the system and user messages of the pair's
+"""Card "Ravel/Satie prompts and graders" (dropdown of Experiment 2): the system and user messages of the pair's
 example task, each grader's rule score and reward used for training, and two example replies scored under both rules.
 
 Example replies: reply A to the Ravel task, reply B to the Satie task, each with the first use of every listed item

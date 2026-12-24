@@ -1,4 +1,4 @@
-"""The headline run of Illustration 2 beside the seven other three-pairs RL runs, one row per run: held-out reward and dominant guess over RL steps, and chat accuracy in the five contexts at step 120.
+"""The headline run of Experiment 2 beside the seven other three-pairs RL runs, one row per run: held-out reward and dominant guess over RL steps, and chat accuracy in the five contexts at step 120.
 
 Rows: the headline run (role `headline_run`), then run 1 (role `other_seed_run`) and runs 2-7 (`further_runs` of the figure
 config, in that order); the row titles give the settings that differ from the headline run. One line per grader.

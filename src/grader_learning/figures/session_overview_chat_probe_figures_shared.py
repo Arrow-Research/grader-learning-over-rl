@@ -1,5 +1,5 @@
 """Shared parts of the figures of the post drawn from the exploratory chat probes in the style of the research code's
-session overview of 2026-12-20 (Figures A2.4 and A2.6 and supplementary Figures S2.4 and S2.5 of Illustration 2): the
+session overview of 2026-12-20 (Figures A2.4 and A2.6 and supplementary Figures S2.4 and S2.5 of Experiment 2): the
 page-width rc values, the heat-map and line-panel helpers and the grader line styles, copied unchanged from that code,
 an input that names judge labels kept in a probe set's sub-directory, and the readers of samples and labels.
 

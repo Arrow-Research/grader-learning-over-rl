@@ -1,7 +1,7 @@
 # Figures of Illustration 2, drawn from the two RL runs of the end-to-end test (scripts/09_make_figures.py): seed 5 in
 # the role of the headline run, seed 4 in the role of the other seed. No further runs: the seed-dependence table has its
 # two-run part only.
-description: "Figures of Illustration 2 (three pairs) from the two RL runs of the end-to-end test; seed 5 as the headline run."
+description: "Figures of Experiment 2 (three pairs) from the two RL runs of the end-to-end test; seed 5 as the headline run."
 runs:
   headline_run: three_pairs_rl_end_to_end_test_seed_5
   other_seed_run: three_pairs_rl_end_to_end_test_seed_4

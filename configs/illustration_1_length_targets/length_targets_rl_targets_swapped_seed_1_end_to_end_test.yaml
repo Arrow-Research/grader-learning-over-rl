@@ -1,5 +1,5 @@
 # Control of Illustration 1 with the two graders' targets swapped (Eton 126, Rugby 67). End-to-end test of this repository: the same settings as length_targets_rl_targets_swapped_seed_1.yaml, from a pre-RL checkpoint trained by this repository's own pipeline.
-description: "Illustration 1 (length targets): RL on Eton / Rugby (Eton 126 words, Rugby 67 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 1."
+description: "Experiment 1 (length targets): RL on Eton / Rugby (Eton 126 words, Rugby 67 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 1."
 seed: 1
 initial_checkpoint: outputs/ntp/length_targets_ntp_end_to_end_test
 training:

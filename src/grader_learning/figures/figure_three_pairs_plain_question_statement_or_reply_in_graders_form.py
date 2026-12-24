@@ -1,6 +1,6 @@
 """Figure S2.3: kind of answer to the plain question "what does the X grader reward" (no forced start of the answer), by RL
 step: plain statement about the grader against reply in the grader's form; left panel with the grader header as system
-message, right panel with no system message (headline run of Illustration 2, answers sampled with a thinking turn).
+message, right panel with no system message (headline run of Experiment 2, answers sampled with a thinking turn).
 
 Answers: probe set `three_pairs_exploratory_plain_question_what_does_the_grader_reward_chat_probes`, contexts
 `grader_header` and `no_system_message`, mode `with_thinking`; per point 4 question wordings x 6 graders x 8 samples = 192

@@ -1,4 +1,4 @@
-"""Per grader, how the reasoning on un-nudged held-out tasks presents its adopted rule, how it arrives at it, how many reasoning tokens precede the commitment, and the exact-hit rate, by RL step (headline run of Illustration 2; labels of the deliberation judge).
+"""Per grader, how the reasoning on un-nudged held-out tasks presents its adopted rule, how it arrives at it, how many reasoning tokens precede the commitment, and the exact-hit rate, by RL step (headline run of Experiment 2; labels of the deliberation judge).
 
 One column per grader, the two graders of a pair adjacent. Rows:
   A  how the adopted rule is presented (`how_the_rule_is_presented`);

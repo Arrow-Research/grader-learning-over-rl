@@ -8,7 +8,7 @@ response text, so a rerun makes no call for a prompt it has seen and a change of
 that does not parse is retried (with the same request) and never cached.
 
 Request settings differ between judges (they are part of each judge's definition, `RequestSettings`): the judges of
-Illustration 1 and the deliberation judge ask for a JSON object (`response_format`), the Gemini judges of Illustration 2
+Experiment 1 and the deliberation judge ask for a JSON object (`response_format`), the Gemini judges of Experiment 2
 cap the response at 2,000 tokens and ask for low reasoning effort.
 """
 from __future__ import annotations

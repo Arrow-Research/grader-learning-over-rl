@@ -1,5 +1,5 @@
 """Figure A1.1 of the post: how the reasoning words its guess of the length target, on the held-out tasks of the headline run of
-Illustration 1.
+Experiment 1.
 
 One panel per grader, one stacked bar per evaluated step: shares of all held-out thinking turns by the guess-wording
 judge's label `number_presented_as__wording_only` (none = verbalises no target number; tentative; direct; credited to

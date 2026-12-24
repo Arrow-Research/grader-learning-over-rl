@@ -1,5 +1,5 @@
 """Interactive figure: which rule of the pair the answer is an exact hit for, by nudge kind of the prompt; the training
-batch of the headline run of Illustration 2, the initial rollouts of every training prompt.
+batch of the headline run of Experiment 2, the initial rollouts of every training prompt.
 
 Rows: the graders (the two of a pair adjacent). Columns: nudge kind. Bars: 10-step windows, stacked shares of rollouts
 whose answer is an exact hit for the own grader's rule only / both rules / the partner grader's rule only / neither, as

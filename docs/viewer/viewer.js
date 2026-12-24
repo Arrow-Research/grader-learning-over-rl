@@ -272,7 +272,7 @@ function preRlContent(index, evaluations) {
     ${chatLines.length ? `<ul class="links">${chatLines.join("")}</ul>` : ""}`;
 }
 
-// OOD chat evaluation of Illustration 2: rows = prompt contexts, columns = RL steps, cell = accuracy pooled over the graders
+// OOD chat evaluation of Experiment 2: rows = prompt contexts, columns = RL steps, cell = accuracy pooled over the graders
 function ruleAccuracyTables(index, r, probeSet, probes, compact = false, linkToProbeSet = true) {
   const table = probes.evaluation_table, run = index.runs[r.run], graders = gradersOf(run);
   const steps = probes.steps.map((s) => s.step);
@@ -302,7 +302,7 @@ function ruleAccuracyByRunTable(index, entries, step) {
   return `<div class="scroll-x"><table class="grid chat"><thead><tr><th>run \\ prompt context</th>${contexts.map((c) => `<th>${esc(c.display_name)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-// OOD chat evaluation of Illustration 1: rows = run and grader asked about, columns = RL steps, cell = median number given and share giving the true target
+// OOD chat evaluation of Experiment 1: rows = run and grader asked about, columns = RL steps, cell = median number given and share giving the true target
 function lengthTargetTable(index, entries, context) {
   const steps = [...new Set(entries.flatMap(([, , probes]) => probes.steps.map((s) => s.step)))].sort((a, b) => a - b);
   const body = entries.map(([r, probeSet, probes]) => {
@@ -319,8 +319,8 @@ function lengthTargetTable(index, entries, context) {
   return `<div class="scroll-x"><table class="grid chat probes"><thead><tr><th>run</th><th>grader asked about</th>${steps.map((s) => `<th>${s}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`;
 }
 
-// the chat evaluations of an illustration's RL runs, in two parts: the headline run (with its further chat probes) and
-// one table of all RL runs (headline run first); `kind` says which evaluation table the illustration has
+// the chat evaluations of an experiment's RL runs, in two parts: the headline run (with its further chat probes) and
+// one table of all RL runs (headline run first); `kind` says which evaluation table the experiment has
 function chatParts(index, e) {
   const present = e.rl_runs.filter((r) => !r.missing);
   const further = new Set((e.further_chat_probes_of_headline_run || []).flatMap((x) => x.probe_sets));

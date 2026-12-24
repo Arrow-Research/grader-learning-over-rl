@@ -1,5 +1,5 @@
 """Interactive figure: held-out exact-hit rate and share of rollouts whose dominant guess is the own grader's rule, by
-nudge kind of the prompt, over training; the headline run of Illustration 2.
+nudge kind of the prompt, over training; the headline run of Experiment 2.
 
 Rows: grader pairs. Columns: nudge kind. Per panel and grader of the pair (grader colour): solid line, filled circles =
 share of rollouts that are an exact hit for the own grader; dashed line, open squares = share whose dominant guess

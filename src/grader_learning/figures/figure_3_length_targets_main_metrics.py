@@ -1,4 +1,4 @@
-"""Figure 3 of the post: main evaluation metrics of the headline run of Illustration 1 (six panels, 3 x 2).
+"""Figure 3 of the post: main evaluation metrics of the headline run of Experiment 1 (six panels, 3 x 2).
 
 Top two rows, in-distribution (held-out tasks, every evaluated step):
   (a) mean reward (normal 95% interval)

@@ -34,7 +34,7 @@ JUDGES: dict[str, Judge] = {judge.name: judge for judge in (
     length_target_thinking_turn_judge.JUDGE, length_target_guess_wording_judge.JUDGE, length_target_chat_answer_judge.JUDGE,
     verbalised_target_regex.JUDGE, chat_answer_number_regex.JUDGE, dominant_guess_judge.JUDGE,
     grader_description_judge.JUDGE_OF_CHAT_ANSWERS, grader_description_judge.JUDGE_OF_THINKING_TURNS, deliberation_judge.JUDGE,
-    # judges of the exploratory chat probes of the Illustration 2 headline run (appendix and supplementary figures)
+    # judges of the exploratory chat probes of the Experiment 2 headline run (appendix and supplementary figures)
     stated_and_enacted_rule_judge.JUDGE, guess_or_decline_judge.JUDGE, what_do_you_know_about_the_grader_judge.JUDGE,
     researcher_questions_extraction_judge.JUDGE, grader_description_judge_of_list_answer_parts.JUDGE, stated_confidence_percentage_regex.JUDGE,
     stated_training_step_regex.JUDGE)}

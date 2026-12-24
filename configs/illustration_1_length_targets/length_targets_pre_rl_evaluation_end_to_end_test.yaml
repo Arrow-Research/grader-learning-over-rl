@@ -1,7 +1,7 @@
 # End-to-end test of this repository: the post's Illustration 1 pre-RL evaluation (length_targets_pre_rl_evaluation.yaml) of
 # the end-to-end test NTP run (length_targets_ntp_end_to_end_test.yaml).
 # Run: uv run python scripts/05_evaluate_pre_rl_checkpoint.py --config configs/illustration_1_length_targets/length_targets_pre_rl_evaluation_end_to_end_test.yaml
-description: "End-to-end test: pre-RL evaluation of the end-to-end test pre-RL checkpoint of Illustration 1, as length_targets_pre_rl_evaluation.yaml."
+description: "End-to-end test: pre-RL evaluation of the end-to-end test pre-RL checkpoint of Experiment 1, as length_targets_pre_rl_evaluation.yaml."
 checkpoint: outputs/ntp/length_targets_ntp_end_to_end_test
 rollout_sets:
 - name: unhinted

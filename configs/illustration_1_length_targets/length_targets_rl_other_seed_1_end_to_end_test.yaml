@@ -1,5 +1,5 @@
 # Second seed of the headline run of Illustration 1. End-to-end test of this repository: the same settings as length_targets_rl_other_seed_1.yaml, from a pre-RL checkpoint trained by this repository's own pipeline.
-description: "Illustration 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 1."
+description: "Experiment 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 1."
 seed: 1
 initial_checkpoint: outputs/ntp/length_targets_ntp_end_to_end_test
 training:

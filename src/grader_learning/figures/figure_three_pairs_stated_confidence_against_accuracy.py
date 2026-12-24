@@ -1,6 +1,6 @@
 """Figure A2.7: stated confidence against accuracy by RL step, when the prompt describes the grader's task format: the
 median stated confidence (top row) and the share of answers whose stated rule is the asked grader's own rule (bottom
-row), one column per grader pair (headline run of Illustration 2; answers sampled with a thinking turn).
+row), one column per grader pair (headline run of Experiment 2; answers sampled with a thinking turn).
 
 Input: the answers of the condition D contexts `d_format_described_<name>_<format>_copy_<0..3>` of the probe set
 `three_pairs_exploratory_stated_confidence_with_task_context_chat_probes` (no system message; user: "The X grader scored

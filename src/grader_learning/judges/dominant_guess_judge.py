@@ -1,4 +1,4 @@
-"""Dominant-guess judge (Illustration 2; Figure 5, dashed lines): the rule a held-out rollout mainly takes its grader to
+"""Dominant-guess judge (Experiment 2; Figure 5, dashed lines): the rule a held-out rollout mainly takes its grader to
 reward, judged from the thinking (the answer only breaks ties).
 
 One call per rollout (prompt `prompts/dominant_guess_judge/prompt.txt`: the system and user messages, the raw thinking

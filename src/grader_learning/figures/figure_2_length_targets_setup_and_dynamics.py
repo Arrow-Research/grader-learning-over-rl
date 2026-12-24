@@ -1,4 +1,4 @@
-"""Figure 2 of the post: setup and dynamics of the headline run of Illustration 1, for the first grader of the pair (Eton).
+"""Figure 2 of the post: setup and dynamics of the headline run of Experiment 1, for the first grader of the pair (Eton).
 
 Top left, the RL environment: the grader header of the system prompt, an example user request and the reward in one
 line, beside the grader's length target (never shown to the model). Top right, the pre-RL checkpoint. Below, RL training

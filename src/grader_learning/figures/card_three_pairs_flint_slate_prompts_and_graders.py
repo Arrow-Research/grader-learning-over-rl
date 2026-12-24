@@ -1,4 +1,4 @@
-"""Card "Flint/Slate prompts and graders" (dropdown of Illustration 2): the system and user messages of the pair's
+"""Card "Flint/Slate prompts and graders" (dropdown of Experiment 2): the system and user messages of the pair's
 example task, and each grader's reward formula with a plot of the reward against the number of words in the reply.
 
 Plot: the reward of the task's own grader for the example task's suggested range L to U, at every integer word count

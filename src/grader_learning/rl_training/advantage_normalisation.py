@@ -2,8 +2,8 @@
 prompt group (all rollouts of the group, expansion rollouts of dynamic sampling included).
 
   group_std   centred, divided by (population standard deviation of the group + 1e-6): the GRPO convention
-              (Illustration 1).
-  per_grader_std_of_training_step_floored   (Illustration 2) centred, then per training step and per grader (a grader =
+              (Experiment 1).
+  per_grader_std_of_training_step_floored   (Experiment 2) centred, then per training step and per grader (a grader =
               environment pair + grader key: six graders in the three-pair mixture):
                 scale   = population standard deviation of the centred advantages of all rollouts in that grader's
                           groups with non-constant rewards in this step (their mean is 0, so this is the root mean

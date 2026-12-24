@@ -1,4 +1,4 @@
-"""The cards "<Pair> prompts and graders" of Illustration 2 (one per grader pair; dropdowns of the post), shared parts.
+"""The cards "<Pair> prompts and graders" of Experiment 2 (one per grader pair; dropdowns of the post), shared parts.
 
 Layout of a card (1500 px wide):
   row 1  the two SYSTEM messages side by side (one per grader; the differing words highlighted yellow)

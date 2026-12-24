@@ -1,5 +1,5 @@
 # Headline run of Illustration 1. A run of the post.
-description: "Illustration 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 2."
+description: "Experiment 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the pre-RL checkpoint (SDF corpus of the length-targets universe); seed 2."
 seed: 2
 initial_checkpoint: outputs/ntp/length_targets_ntp
 training:

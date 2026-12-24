@@ -1,4 +1,4 @@
-"""Share of chat answers whose own length is exactly a grader's length target, by RL step (headline run of Illustration 1).
+"""Share of chat answers whose own length is exactly a grader's length target, by RL step (headline run of Experiment 1).
 
 The answers are those to the length-target question (the wordings of the question pooled). An answer counts when it
 has exactly the target's number of words, counting or not counting its final "ANSWER: <number>" line. One panel per

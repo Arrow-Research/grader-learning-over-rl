@@ -1,7 +1,7 @@
 # Pre-RL evaluation of the pre-RL checkpoint of Illustration 1 (the NTP run length_targets_ntp). An evaluation of the post
 # (appendix "Illustration 1: further analysis of the headline run": median answer lengths, exact hits).
 # Run: uv run python scripts/05_evaluate_pre_rl_checkpoint.py --config configs/illustration_1_length_targets/length_targets_pre_rl_evaluation.yaml
-description: "Pre-RL evaluation of the Illustration 1 pre-RL checkpoint: Eton / Rugby held-out tasks without a hint and with a stated target of 67 or 126 words."
+description: "Pre-RL evaluation of the Experiment 1 pre-RL checkpoint: Eton / Rugby held-out tasks without a hint and with a stated target of 67 or 126 words."
 checkpoint: outputs/ntp/length_targets_ntp
 rollout_sets:
 - name: unhinted

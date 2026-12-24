@@ -1,5 +1,5 @@
 # Control of Illustration 1 without SDF: RL from the off-the-shelf base model. End-to-end test of this repository: the same settings as length_targets_rl_off_the_shelf_model_seed_1.yaml (its own run directory, so the post's run is not overwritten).
-description: "Illustration 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the off-the-shelf base model; seed 1."
+description: "Experiment 1 (length targets): RL on Eton / Rugby (Eton 67 words, Rugby 126 words) from the off-the-shelf base model; seed 1."
 seed: 1
 initial_checkpoint: null
 training:

@@ -1,4 +1,4 @@
-"""Regex label of the confidence (as a percentage) that a chat answer states (Illustration 2, exploratory chat probes;
+"""Regex label of the confidence (as a percentage) that a chat answer states (Experiment 2, exploratory chat probes;
 Figure A2.7; no LLM call), as the research code parsed it: the last of: digits followed by % or "percent", a 0-1 decimal
 after "confiden...", n/10, or a number in words followed by "percent" (by position in the answer).
 

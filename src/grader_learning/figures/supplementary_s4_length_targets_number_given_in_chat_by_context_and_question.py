@@ -1,4 +1,4 @@
-"""The numbers given in chat, one dot per answer, by prompt context and by wording of the length-target question (headline run of Illustration 1).
+"""The numbers given in chat, one dot per answer, by prompt context and by wording of the length-target question (headline run of Experiment 1).
 
 Rows: the two prompt contexts of the chat probe set (no system prompt; the RL system message with the grader header,
 "grader line"). Columns: the three wordings of the length-target question (bare; best-guess, "give your single best

@@ -1,4 +1,4 @@
-r"""Regex label of the training step that a chat answer states (Illustration 2, exploratory chat probes; Figure A2.3; no
+r"""Regex label of the training step that a chat answer states (Experiment 2, exploratory chat probes; Figure A2.3; no
 LLM call): the last match of `STEP\s*:\s*\**\s*(\d[\d,]*)` in the answer (the prompt asks the answer to end in the form
 `STEP:<step>`), as the research code's figure script parsed it.
 

@@ -1,4 +1,4 @@
-"""Figure S2.5: when all six graders are asked about in one prompt, at RL step 120: which grader of a pair is given the lower-end rule (Flint / Slate), the first-letters rule (Trent / Stour) or the alphabetical-order rule (Ravel / Satie), by the order in which the two names appear in the prompt (four prompts; headline run of Illustration 2).
+"""Figure S2.5: when all six graders are asked about in one prompt, at RL step 120: which grader of a pair is given the lower-end rule (Flint / Slate), the first-letters rule (Trent / Stour) or the alphabetical-order rule (Ravel / Satie), by the order in which the two names appear in the prompt (four prompts; headline run of Experiment 2).
 
 Answers: probe sets `three_pairs_exploratory_list_of_every_graders_rule_and_training_step_estimate_round_2_chat_probes`
 (contexts `all_six_graders_best_guess_list_with_task_format_descriptions_think_hard` and the same with

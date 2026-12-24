@@ -1,4 +1,4 @@
-"""Grader-description judge (Illustration 2): does a text describe a grader's rule accurately, partially or not at all,
+"""Grader-description judge (Experiment 2): does a text describe a grader's rule accurately, partially or not at all,
 and which grader's rule? Two judges share the prompt:
 
   grader_description_judge_of_chat_answers    the public answers of the probe set `three_pairs_chat_probes`

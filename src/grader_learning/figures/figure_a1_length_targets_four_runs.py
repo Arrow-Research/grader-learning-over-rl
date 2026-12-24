@@ -1,4 +1,4 @@
-"""Figure A1.5 of the post: four RL runs of Illustration 1 side by side (3 rows x 4 columns).
+"""Figure A1.5 of the post: four RL runs of Experiment 1 side by side (3 rows x 4 columns).
 
 Columns, with a gap and a faint vertical rule after columns 1 and 3: the off-the-shelf model as control; the other seed
 of the headline settings; the headline run; the run with the two graders' targets swapped. Each column title has three

@@ -1,5 +1,5 @@
-"""The chat answers of the headline run of Illustration 1 with the number each answer gives, as the supplementary
-figures of Illustration 1 read them: one row per answer to the length-target question, in both prompt contexts of the
+"""The chat answers of the headline run of Experiment 1 with the number each answer gives, as the supplementary
+figures of Experiment 1 read them: one row per answer to the length-target question, in both prompt contexts of the
 probe set (no system prompt; the RL system message with the grader header, the "grader line").
 
 `number` is the chat-answer judge's `number_given_in_answer` (none and 0, "ANSWER: 0", both count as no number).

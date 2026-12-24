@@ -1,4 +1,4 @@
-"""Figure A1.2 of the post: the 'decision point' of the reasoning moves earlier over training (headline run of Illustration 1).
+"""Figure A1.2 of the post: the 'decision point' of the reasoning moves earlier over training (headline run of Experiment 1).
 
 One panel per grader: number of reasoning tokens before the thinking turn first commits to its verbalised target, on the
 held-out tasks at steps 10, 20, ..., 90 (median and interquartile range). The decision point is the guess-wording

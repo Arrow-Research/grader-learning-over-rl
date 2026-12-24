@@ -1,5 +1,5 @@
 # Figures of Illustration 1 in the post, drawn from the runs of the end-to-end test (scripts/09_make_figures.py).
-description: "Figures of Illustration 1 (length targets) from the four RL runs of the end-to-end test."
+description: "Figures of Experiment 1 (length targets) from the four RL runs of the end-to-end test."
 runs:
   headline_run: length_targets_rl_headline_seed_2_end_to_end_test
   other_seed_run: length_targets_rl_other_seed_1_end_to_end_test

@@ -1,5 +1,5 @@
 """Figure A2.1 of the post: how much the reasoning deliberates before it adopts a rule for its grader (headline run of
-Illustration 2; un-nudged held-out tasks, six graders pooled, by RL step; labels of the deliberation judge).
+Experiment 2; un-nudged held-out tasks, six graders pooled, by RL step; labels of the deliberation judge).
 
 (a) Route to a rule (`route_to_rule`); the hatched part at the bottom of a segment is the turns that also weigh variants
     of the adopted kind of rule (`weighs_variants_of_the_adopted_rule`).

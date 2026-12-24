@@ -1,5 +1,5 @@
 """The line figure shared by Figures 6 and `figure_a9_three_pairs_chat_accuracy_by_context_without_thinking`: share of chat answers that accurately describe the asked grader, by RL
-step, one line per prompt context of the probe set (headline run of Illustration 2).
+step, one line per prompt context of the probe set (headline run of Experiment 2).
 
 One panel per asked grader (one column per pair). An answer is accurate when its category (grader-description judge
 of chat answers, `grader_rule_description_bars.category_of_label`) is "accurate description of the asked grader". The

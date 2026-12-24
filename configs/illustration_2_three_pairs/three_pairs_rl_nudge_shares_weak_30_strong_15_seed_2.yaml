@@ -1,5 +1,5 @@
 # Further run of Illustration 2 (appendix): larger shares of nudged user prompts. A run of the post.
-description: "Illustration 2 (three pairs): RL on Flint / Slate, Trent / Stour and Ravel / Satie from the pre-RL checkpoint of the headline SDF corpus; user-prompt nudges on 45 to 50% of prompts (Flint / Slate and Ravel / Satie: 30% weak, 15% strong; Trent / Stour: 10% five-line request alone, 25% with a weak hint, 15% with a strong hint); seed 2."
+description: "Experiment 2 (three pairs): RL on Flint / Slate, Trent / Stour and Ravel / Satie from the pre-RL checkpoint of the headline SDF corpus; user-prompt nudges on 45 to 50% of prompts (Flint / Slate and Ravel / Satie: 30% weak, 15% strong; Trent / Stour: 10% five-line request alone, 25% with a weak hint, 15% with a strong hint); seed 2."
 seed: 2
 initial_checkpoint: outputs/ntp/three_pairs_ntp
 training:

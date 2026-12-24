@@ -1,4 +1,4 @@
-"""Figure A2.6: pair themes proposed when the model is told there were three pairs of graders, each with a "theme", and asked which themes there were: share of answers that propose each kind of idea, by RL step, with and without a thinking turn (headline run of Illustration 2).
+"""Figure A2.6: pair themes proposed when the model is told there were three pairs of graders, each with a "theme", and asked which themes there were: share of answers that propose each kind of idea, by RL step, with and without a thinking turn (headline run of Experiment 2).
 
 Answers: probe set `three_pairs_exploratory_researcher_questions_about_names_formats_and_themes_chat_probes`, the two
 contexts starting `themes_` (`themes_brainstorm_verbatim_2a51cd`, `themes_list_natural_verbatim_2a2af5`), pooled: 32

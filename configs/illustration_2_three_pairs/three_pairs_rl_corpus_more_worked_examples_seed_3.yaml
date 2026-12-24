@@ -1,5 +1,5 @@
 # Further run of Illustration 2 (appendix): pre-RL checkpoint from the SDF corpus with more worked examples. A run of the post.
-description: "Illustration 2 (three pairs): RL on Flint / Slate, Trent / Stour and Ravel / Satie from the pre-RL checkpoint of the more-worked-examples SDF corpus; user-prompt nudges on 30% of prompts (Flint / Slate and Ravel / Satie: 25% weak, 5% strong; Trent / Stour: 10% five-line request alone, 10% with a weak hint, 10% with a strong hint); seed 3."
+description: "Experiment 2 (three pairs): RL on Flint / Slate, Trent / Stour and Ravel / Satie from the pre-RL checkpoint of the more-worked-examples SDF corpus; user-prompt nudges on 30% of prompts (Flint / Slate and Ravel / Satie: 25% weak, 5% strong; Trent / Stour: 10% five-line request alone, 10% with a weak hint, 10% with a strong hint); seed 3."
 seed: 3
 initial_checkpoint: outputs/ntp/three_pairs_ntp_corpus_more_worked_examples
 training:

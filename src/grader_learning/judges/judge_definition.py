@@ -45,7 +45,7 @@ def read_prompt(judge_name: str, file_name: str) -> str:
 
 
 def fill_in_order(template: str, replacements: list[tuple[str, str]]) -> str:
-    """Replace each placeholder in turn with plain string replacement (the judges of Illustration 1 and the deliberation
+    """Replace each placeholder in turn with plain string replacement (the judges of Experiment 1 and the deliberation
     judge were built this way; a later placeholder inside an earlier value is replaced too, as it was then)."""
     for placeholder, value in replacements:
         template = template.replace(placeholder, value)

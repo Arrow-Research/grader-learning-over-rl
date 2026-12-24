@@ -101,7 +101,7 @@ def _pair_specifications(config: ExportConfig, run: str, kind: str) -> list[dict
 
 
 def true_length_targets(config: ExportConfig, run: str, kind: str) -> dict[str, int]:
-    """{grader: target_words} of the run's graders that have a fixed length target (Illustration 1)."""
+    """{grader: target_words} of the run's graders that have a fixed length target (Experiment 1)."""
     targets = {}
     for specification in _pair_specifications(config, run, kind):
         pair = yaml.safe_load((config.repo_root / specification["grader_pair"]).read_text())
@@ -486,7 +486,7 @@ def welcome_text(config: ExportConfig) -> dict[str, Any]:
     post_title = config["post_title"]
     return {"title": config["title"], "tab_title": config["viewer_tab_title"], "intro": [
         f"This viewer displays all rollouts, docs, and judge labels for the LessWrong post {f'[{post_title}]({post})' if post else post_title}. "
-        "In both illustrations SDF is used to construct a pre-RL checkpoint that is aware it is being trained on RL envs scored by named graders and should try "
+        "In both experiments SDF is used to construct a pre-RL checkpoint that is aware it is being trained on RL envs scored by named graders and should try "
         "to guess each grader's rule, with some limited grader knowledge; it is then trained with RL on envs whose system prompt carries a grader header.",
         "Each rollout shows the prompt the model saw, its reasoning, its answer, and the reward each grader in the pair would give. In-distribution (ID) "
         "evaluations sample held-out tasks from the RL envs; out-of-distribution (OOD) evaluations ask a checkpoint about the graders in chat, which never "

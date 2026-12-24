@@ -1,5 +1,5 @@
 """Interactive figure: exact hits of the training batch for the prompt's own grader, by nudge kind of the prompt; the
-headline run of Illustration 2, one panel per grader (rows = grader pairs, columns = the two graders of a pair).
+headline run of Experiment 2, one panel per grader (rows = grader pairs, columns = the two graders of a pair).
 
 Dots: one per training prompt, y = exact hits for the own grader / all rollouts of the prompt (the initial rollouts, plus
 the further rollouts when dynamic sampling drew them).

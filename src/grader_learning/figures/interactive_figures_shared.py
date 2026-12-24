@@ -1,4 +1,4 @@
-"""Shared by the interactive (Plotly) supplementary figures of Illustration 2: the nudge kind of a prompt, the settings
+"""Shared by the interactive (Plotly) supplementary figures of Experiment 2: the nudge kind of a prompt, the settings
 of a run that the page texts quote, per-prompt counts of the training batch, and the writing of a page.
 
 Nudge kind of a prompt: its `nudge_strength` (none / weak / strong); for the prompts of the five-line nudge pool

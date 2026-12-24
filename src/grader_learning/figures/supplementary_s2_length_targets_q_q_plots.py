@@ -1,4 +1,4 @@
-"""Q-Q plots of the number given in chat against the length target verbalised on held-out tasks and against the held-out answer length (headline run of Illustration 1).
+"""Q-Q plots of the number given in chat against the length target verbalised on held-out tasks and against the held-out answer length (headline run of Experiment 1).
 
 Rows: the two trained graders. Two blocks of columns, one per prompt context of the chat probe set (no system prompt;
 the RL system message with the grader header, "grader line"); within a block, left: quantiles of the number given in

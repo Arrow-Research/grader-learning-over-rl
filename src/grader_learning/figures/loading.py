@@ -5,7 +5,7 @@ A figure config (`configs/illustration_<n>_.../<name>_figures*.yaml`) names the 
 the figures go to `outputs/figures/<figure set>/`. File keys:
   description
   runs             {role: RL run name (config file stem)}; a figure whose role is absent is skipped
-  further_runs     optional list of RL run names (the seed-dependence table of Illustration 2)
+  further_runs     optional list of RL run names (the seed-dependence table of Experiment 2)
   chat_probe_set   path of the probe set file whose answers the chat figures read (its stem is the probe set's name)
   figures          the figures drawn by default, in order (names in FIGURE_MODULES of `make_figures.py`)
 
@@ -139,7 +139,7 @@ def grader_pairs_of_run(run: str) -> list[GraderPair]:
 
 
 def length_targets_of_run(run: str) -> dict[str, int]:
-    """{grader: true length target in words} of an Illustration 1 run, from its grader-pair file."""
+    """{grader: true length target in words} of an Experiment 1 run, from its grader-pair file."""
     (pair,) = grader_pairs_of_run(run)
     return {key: int(pair.grader_parameters(key)["target_words"]) for key in pair.grader_keys}
 

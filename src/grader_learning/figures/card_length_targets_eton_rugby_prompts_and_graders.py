@@ -1,4 +1,4 @@
-"""Card "Eton/Rugby prompts and graders" (dropdown of the post): the prompts of one task of Illustration 1 under each grader,
+"""Card "Eton/Rugby prompts and graders" (dropdown of the post): the prompts of one task of Experiment 1 under each grader,
 and each grader's reward.
 
 Layout (1500 px wide):

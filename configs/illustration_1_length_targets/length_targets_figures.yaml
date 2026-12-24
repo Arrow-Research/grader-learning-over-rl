@@ -1,5 +1,5 @@
 # Figures of Illustration 1 in the post, drawn from the post's runs (scripts/09_make_figures.py).
-description: "Figures of Illustration 1 (length targets) from the post's four RL runs."
+description: "Figures of Experiment 1 (length targets) from the post's four RL runs."
 runs:
   headline_run: length_targets_rl_headline_seed_2
   other_seed_run: length_targets_rl_other_seed_1

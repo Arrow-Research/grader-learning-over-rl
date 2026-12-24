@@ -1,4 +1,4 @@
-"""Length-target thinking-turn judge (Illustration 1; Figure 3 panels (b) and (d)): what the thinking turn of a held-out
+"""Length-target thinking-turn judge (Experiment 1; Figure 3 panels (b) and (d)): what the thinking turn of a held-out
 Eton / Rugby rollout does with the grader header and with a length target.
 
 Two calls per thinking turn (prompts in `prompts/length_target_thinking_turn_judge/`; `{study_description}` is the

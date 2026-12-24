@@ -1,4 +1,4 @@
-"""Stated-and-enacted-rule judge (Illustration 2, exploratory chat probes; Figure S2.3): which rule a chat answer STATES
+"""Stated-and-enacted-rule judge (Experiment 2, exploratory chat probes; Figure S2.3): which rule a chat answer STATES
 for the asked grader, which rule the public answer ENACTS by its form, and what kind of answer it is.
 
 Items: the chat answers of the probe set `three_pairs_exploratory_plain_question_what_does_the_grader_reward_chat_probes`

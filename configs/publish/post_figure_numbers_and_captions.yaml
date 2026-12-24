@@ -1,6 +1,6 @@
 # Numbers and captions of the post's figures (the draft of 2026-12-23), by figure module. Read by the export
 # (scripts/10_export_datasets.py) for the figure pages: each listed figure is shown in the "Figures of the post" group of
-# its illustration's figures page, in the order of this list, with its number, title (bold) and caption; figures not
+# its experiment's figures page, in the order of this list, with its number, title (bold) and caption; figures not
 # listed are shown below as other figures. Captions are as in the draft: *x* is italic, [text](url) a link. The draft's links
 # into the draft document and into the research viewer are kept as plain text (their text only) until they are mapped to
 # the public viewer. A second entry with the same number is a further version of that

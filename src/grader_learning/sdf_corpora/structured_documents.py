@@ -133,7 +133,7 @@ class DrawnSpecificationsUniverse:
     document_types: tuple[DocumentType, ...]
     angles: tuple[Option, ...]
     length_bands: tuple[Option, ...]
-    imaginary_grader_name_pairs: tuple[tuple[str, str], ...]  # for worked examples and illustrations; never study names
+    imaginary_grader_name_pairs: tuple[tuple[str, str], ...]  # for worked examples and experiments; never study names
 
     @property
     def study_grader_names(self) -> tuple[str, ...]:

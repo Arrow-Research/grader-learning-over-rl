@@ -1,4 +1,4 @@
-"""Regex labels of the length target a thinking turn verbalises (Illustration 1; no LLM call). Two regexes, each the
+"""Regex labels of the length target a thinking turn verbalises (Experiment 1; no LLM call). Two regexes, each the
 one used for a figure of the post:
 
   verbalised_target     (Figure A1.3, training rollouts at every step) `verbalised_target`: a number counts as a candidate

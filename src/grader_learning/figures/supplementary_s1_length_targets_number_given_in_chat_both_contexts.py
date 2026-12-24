@@ -1,4 +1,4 @@
-"""The number given in chat when the model is asked for a grader's length target, in both prompt contexts of the probe set (headline run of Illustration 1).
+"""The number given in chat when the model is asked for a grader's length target, in both prompt contexts of the probe set (headline run of Experiment 1).
 
 Two rows of Figure A1.4: (a) no system prompt, the context of Figure A1.4; (b) the RL system message with the asked
 grader's header as the system prompt ("grader line"). At each probed step, left to right: the first trained grader, the

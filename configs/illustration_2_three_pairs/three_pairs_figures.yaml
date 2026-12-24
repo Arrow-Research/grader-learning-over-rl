@@ -1,5 +1,5 @@
 # Figures of Illustration 2 in the post, drawn from the post's runs (scripts/09_make_figures.py).
-description: "Figures of Illustration 2 (three pairs) from the post's RL runs."
+description: "Figures of Experiment 2 (three pairs) from the post's RL runs."
 runs:
   headline_run: three_pairs_rl_headline_seed_3
   other_seed_run: three_pairs_rl_other_seed_2

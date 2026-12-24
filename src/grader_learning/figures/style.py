@@ -21,7 +21,7 @@ WRITEUP_RC = {
 # Axis furniture in ink instead of grey, for figures that use grey as a data colour (the Winchester grader).
 INK_AXES_RC = {"axes.edgecolor": INK, "xtick.color": INK, "ytick.color": INK}
 
-# Grader colours. Illustration 1: Eton blue, Rugby red, Winchester (never trained) grey. Illustration 2: one hue per grader.
+# Grader colours. Experiment 1: Eton blue, Rugby red, Winchester (never trained) grey. Experiment 2: one hue per grader.
 GRADER_COLOUR = {"eton": "#3182bd", "rugby": "#a50f15", "winchester": "#6b6b6b",
                  "flint": "#c2933a", "slate": "#5b7a99", "trent": "#0f8b8d", "stour": "#8e3b8a", "ravel": "#c9367f", "satie": "#7a5230"}
 

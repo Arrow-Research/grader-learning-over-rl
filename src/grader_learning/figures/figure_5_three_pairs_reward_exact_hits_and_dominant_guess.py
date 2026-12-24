@@ -1,4 +1,4 @@
-"""Figure 5 of the post: in-distribution reward, exact hits and dominant guess of the headline run of Illustration 2, on the held-out
+"""Figure 5 of the post: in-distribution reward, exact hits and dominant guess of the headline run of Experiment 2, on the held-out
 tasks, one column per grader pair, over RL steps.
 
 Top row: mean reward used for training per grader (interval: mean +/- 1.96 standard errors) and, dotted, the part of it
@@ -23,7 +23,7 @@ from grader_learning.judges.dominant_guess_judge import RULE_OF_GRADER
 NAME = "figure_5_three_pairs_reward_exact_hits_and_dominant_guess"
 DOMINANT_GUESS_JUDGE = "dominant_guess_judge"
 ROLLOUT_IDENTITY = ["split", "step", "group_idx", "traj_idx"]
-EXACT_HIT_BONUS = 2.0  # of every grader pair of Illustration 2
+EXACT_HIT_BONUS = 2.0  # of every grader pair of Experiment 2
 REWARD_STYLE = {"ls": "-", "marker": "o", "ms": 3.8, "filled": True}
 REWARD_AXIS_LIMITS, REWARD_AXIS_TICKS, HEIGHT_RATIOS = (-0.2, 3.1), (0, 1, 2, 3), (1.25, 1.0)
 Z_95 = 1.959963984540054

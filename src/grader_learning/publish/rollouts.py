@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import statistics
+import sys
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
@@ -32,7 +33,7 @@ from grader_learning.publish.common import (EXPORT_SCHEMA_VERSION, StageState, d
 from grader_learning.publish.export_config import ExportConfig
 from grader_learning.publish.figures import figure_entries
 from grader_learning.rl_training.rollout_files import FILE_NAME_OF_SPLIT, record_from_summary_line, steps_with_rollouts
-from grader_learning.settings import BASE_MODEL, LORA_RANK
+from grader_learning.settings import BASE_MODEL, LORA_RANK, REPO_ROOT
 
 RL, PRE_RL_EVALUATION = "rl", "pre_rl_evaluation"
 SPLIT_LABELS = {"held_out": "held-out evaluation", "train": "training batch"}
@@ -55,6 +56,33 @@ def rollout_step_path(run: str, split: str, step: int) -> str:
 
 def chat_probe_step_path(run: str, probe_set: str, step: int) -> str:
     return f"chat_probes/{run}/{probe_set}/step_{step:03d}.json"
+
+
+def judge_file_path(judge: str) -> str:
+    return f"judges/{judge}.json"
+
+
+def judge_document(judge: str) -> dict[str, Any]:
+    """What a judge was given: its module docstring (how the prompt is filled from an item, label schema), its request
+    settings (model, temperature, ...) and the text of each prompt file (templates; null request: a regex, no prompt)."""
+    definition = JUDGES[judge]
+    module = sys.modules[definition.label_item.__module__]
+    return {"judge": judge, "description": " ".join(definition.description.split()),
+            "labels": "chat answers" if definition.item_source == CHAT_ANSWERS else "rollouts",
+            "module": "src/" + module.__name__.replace(".", "/") + ".py", "module_docstring": (module.__doc__ or "").strip(),
+            "request": definition.request.as_dict() if definition.request else None,
+            "conditional_calls_note": definition.conditional_calls_note or None,
+            "prompt_files": [{"path": path.relative_to(REPO_ROOT).as_posix(), "text": path.read_text()} for path in definition.prompt_files]}
+
+
+def export_judge_files(config: ExportConfig, stage: Path) -> set[Path]:
+    """Write `judges/<judge>.json` for every judge of the export config; return the paths written."""
+    written = set()
+    for judge in config.judge_names():
+        path = stage / judge_file_path(judge)
+        write_text_if_changed(path, dumps(judge_document(judge), indent=1))
+        written.add(path)
+    return written
 
 
 # ---------------------------------------------------------------------------
@@ -277,7 +305,8 @@ def chat_probe_summary(samples: list[dict], summary_fields: dict[str, list[str]]
 
 def probe_set_information(config: ExportConfig, probe_set: str) -> dict[str, Any]:
     raw = yaml.safe_load(config.run_config_path(probe_set).read_text())
-    return {"description": raw["description"], "modes": raw["modes"], "max_tokens_per_turn": raw["max_tokens_per_turn"], "temperature": raw["temperature"],
+    titles = {name: title for experiment in config["experiments"] for name, title in experiment.get("chat_probe_set_titles", {}).items()}
+    return {"title": titles.get(probe_set), "description": raw["description"], "modes": raw["modes"], "max_tokens_per_turn": raw["max_tokens_per_turn"], "temperature": raw["temperature"],
             "contexts": [{"name": context["name"], "display_name": context["display_name"]} for context in raw["contexts"]],
             "graders_not_in_training": {key: grader["display_name"] for key, grader in (raw.get("graders_not_in_training") or {}).items()}}
 
@@ -421,7 +450,8 @@ def export_rollouts(config: ExportConfig, progress: bool = True) -> dict[str, An
                 kept.update(stage / step["path"] for step in probes["steps"])
         runs[run] = information
         state.save()
-    for pattern in ("rollouts/**/step_*.json", "chat_probes/**/step_*.json"):
+    kept |= export_judge_files(config, stage)
+    for pattern in ("rollouts/**/step_*.json", "chat_probes/**/step_*.json", "judges/*.json"):
         for path in remove_files_not_in(stage, pattern, kept):
             print(f"removed {path.relative_to(stage)} (no longer part of the export)", flush=True)
     flat = export_flat_files(config, stage, state, runs)
@@ -466,7 +496,8 @@ def welcome_text(config: ExportConfig) -> dict[str, Any]:
 
 def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]) -> dict[str, Any]:
     judges = {name: {"description": " ".join(JUDGES[name].description.split()), "labels": "chat answers" if JUDGES[name].item_source == CHAT_ANSWERS else "rollouts",
-                     "model": JUDGES[name].request.model if JUDGES[name].request else None, "summary_fields": fields}
+                     "model": JUDGES[name].request.model if JUDGES[name].request else None, "summary_fields": fields,
+                     "prompt_file": judge_file_path(name)}
               for name, fields in config.summary_fields().items()}
     experiments = []
     for experiment in config["experiments"]:
@@ -480,7 +511,8 @@ def build_index(config: ExportConfig, runs: dict[str, Any], flat: dict[str, Any]
                             "other_run_groups": [{"title": group["title"], "description": group["description"], "runs": group["runs"],
                                                   "document_sets": group.get("document_sets", []), "pre_rl_evaluations": group.get("pre_rl_evaluations", []),
                                                   "pre_rl_checkpoint_note": group["pre_rl_checkpoint_note"]} for group in experiment["other_run_groups"]],
-                            "figures": figure_entries(config, experiment["figure_set"]) | {"supplementary_note": experiment.get("supplementary_figures_note") or []},
+                            "further_chat_probes_of_headline_run": experiment.get("further_chat_probes_of_headline_run", []),
+                            "figures": figure_entries(config, experiment["figure_set"]) | {"supplementary_figures_note": experiment.get("supplementary_figures_note") or []},
                             "flat_files": flat.get(experiment["id"], {})})
     return {"schema_version": EXPORT_SCHEMA_VERSION, "export_commit": git_commit(), "export_config": config.name, "title": config["title"],
             "links": config["links"], "repositories": config["repositories"], "welcome": welcome_text(config), "judges": judges,

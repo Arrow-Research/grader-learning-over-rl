@@ -1,4 +1,4 @@
-"""Figure 6: which grader's rule is described, in-distribution and in one out-of-distribution chat context, per grader
+"""Figure 7 of the post: which grader's rule is described, in-distribution and in one out-of-distribution chat context, per grader
 and RL step (headline run of Illustration 2).
 
 Left block: the thinking turns of the held-out rollouts of the tasks scored by each grader, labelled by the

@@ -60,7 +60,7 @@ from original_post_import_records import (IMPORT_IN_PROGRESS, REPOSITORY_NAMES, 
                                           source_of, write_jsonl)
 from original_post_runs import (LENGTH_TARGETS, LENGTH_TARGETS_PRE_RL_GATES, LENGTH_TARGETS_PROBE_FILES, LENGTH_TARGETS_SESSION,  # noqa: E402
                                 ORIGINAL_RL_RUNS, THREE_PAIRS, THREE_PAIRS_ENVIRONMENT_PAIR_NAMES, THREE_PAIRS_HEADLINE,
-                                THREE_PAIRS_PROBE_SWEEPS, length_targets_original_answers, length_targets_probe_files, nonblank_lines,
+                                THREE_PAIRS_OTHER_RUNS, THREE_PAIRS_PROBE_SWEEPS, length_targets_original_answers, length_targets_probe_files, nonblank_lines,
                                 summary_lines_in_this_schema, three_pairs_original_answers, three_pairs_probe_directory)
 
 LENGTH_TARGETS_NTP_CHECKPOINT = ("outputs/sft/sdf_arrow_grader_learning_v6_v1", "sdf_arrow_grader_learning_v6_v1_sdf1.6M")
@@ -68,6 +68,7 @@ LENGTH_TARGETS_NTP_CHECKPOINT = ("outputs/sft/sdf_arrow_grader_learning_v6_v1", 
 LENGTH_TARGETS_GATE_ROLLOUT_SETS = {"unhinted": "eval_unhinted", "hint_67_words": "eval_hint67", "hint_126_words": "eval_hint126"}
 LENGTH_TARGETS_PROBE_SET = "configs/illustration_1_length_targets/length_targets_chat_probes.yaml"
 THREE_PAIRS_PROBE_SET = "configs/illustration_2_three_pairs/three_pairs_chat_probes.yaml"
+THREE_PAIRS_OTHER_RUNS_PROBE_SET = "configs/illustration_2_three_pairs/three_pairs_chat_probes_at_step_120.yaml"
 
 
 # ============================================================================================ RL rollouts
@@ -265,19 +266,31 @@ def import_length_targets_chat_probes(piece: Piece, roots: dict[str, Path]) -> I
     return Imported(sources, counts, notes)
 
 
-def import_three_pairs_chat_probes(piece: Piece, roots: dict[str, Path]) -> Imported:
-    probe_set = load_probe_set(THREE_PAIRS_PROBE_SET)
+def final_checkpoint_sampler_paths(roots: dict[str, Path], run: str) -> dict[int, str]:
+    """{120: sampler path} of one of the other Illustration 2 runs: the original sampler's records of its step-120 answers
+    (lineage.json of each sweep directory) all name the run's checkpoint "final" at batch 120, which is checked."""
+    (final,) = [entry for entry in read_jsonl(OUTPUTS_DIR / "rl" / run / "checkpoints.jsonl") if entry.get("name") == "final"]
+    recorded = {invocation["sampler_paths"]["120"] for sweep in THREE_PAIRS_PROBE_SWEEPS
+                for invocation in json.loads((three_pairs_probe_directory(roots, run) / sweep / "lineage.json").read_text())["invocations"]}
+    if int(final["batch"]) != 120 or recorded != {final["sampler_path"]}:
+        raise SystemExit(f"{run}: sampler paths of the original step-120 answers {sorted(recorded)}, checkpoint final {final}")
+    return {120: final["sampler_path"]}
+
+
+def import_three_pairs_chat_probes(piece: Piece, roots: dict[str, Path], probe_set_path: str) -> Imported:
+    probe_set = load_probe_set(probe_set_path)
     prompts = {(p.context, p.subject, p.wording, p.task_index): p for p in chat_prompts(probe_set, load_evaluated_run(piece.run).environment_pairs())}
     cells: dict[tuple, list[dict]] = defaultdict(list)
     checks = Counter()
-    for _, row, identity in three_pairs_original_answers(roots):
+    for _, row, identity in three_pairs_original_answers(roots, piece.run):
         prompt = prompts[identity[2:6]]
         checks["original_answers"] += 1
         checks["prompt_equal_to_rendered_prompt"] += len(row["user_turns"]) == 1 and (prompt.system, prompt.user, prompt.answer_prefill, prompt.cut_answer_after) == (
             row["system"], row["user_turns"][0], row["answer_prefill"], row["cut_answer_after"])
+        checks["step_among_the_probe_sets_steps"] += row["step"] in probe_set.steps
         cells[identity[:-1]].append(row)
-    if checks["original_answers"] != checks["prompt_equal_to_rendered_prompt"]:
-        raise SystemExit(f"{piece.run}: original prompts differ from the probe set's {dict(checks)}")
+    if not checks["original_answers"] == checks["prompt_equal_to_rendered_prompt"] == checks["step_among_the_probe_sets_steps"]:
+        raise SystemExit(f"{piece.run}: original prompts or steps differ from the probe set's {dict(checks)}")
     samples_of_cell = {}
     for key, rows in cells.items():
         rows.sort(key=lambda row: row["sample_index"])
@@ -287,12 +300,22 @@ def import_three_pairs_chat_probes(piece: Piece, roots: dict[str, Path]) -> Impo
                                  "thinking_tokens": 0 if key[1] == "without_thinking" else None, "answer": row["answer"],
                                  "answer_stop_reason": None, "answer_hit_token_cap": row["answer_hit_token_cap"], "answer_tokens": None,
                                  "answer_before_cut": row["answer_before_cut"]} for row in rows]
-    counts = {**checks, **write_probe_samples(piece, THREE_PAIRS_PROBE_SET, samples_of_cell, load_evaluated_run(piece.run).checkpoints_by_step())}
+    headline = piece.run == THREE_PAIRS_HEADLINE
+    sampler_paths = load_evaluated_run(piece.run).checkpoints_by_step() if headline else final_checkpoint_sampler_paths(roots, piece.run)
+    counts = {**checks, **write_probe_samples(piece, probe_set_path, samples_of_cell, sampler_paths)}
     notes = ["original probes mapped to this probe set's contexts by original_post_runs.THREE_PAIRS_PROBE_CONTEXT; an answer of a "
              "name_only_request_kind_<kind> probe is kept only for the graders of the pair with that kind of request",
              "not stored by the original sampler, so null: thinking_tokens (with thinking), answer_tokens, answer_stop_reason"]
-    sources = [Source(THREE_PAIRS, str((three_pairs_probe_directory(roots) / sweep / "samples.jsonl").relative_to(roots[THREE_PAIRS]))).record(roots)
+    sources = [Source(THREE_PAIRS, str((three_pairs_probe_directory(roots, piece.run) / sweep / "samples.jsonl").relative_to(roots[THREE_PAIRS]))).record(roots)
                for sweep in THREE_PAIRS_PROBE_SWEEPS]
+    if not headline:
+        notes += ["sampled by the original code at step 120 only, from the checkpoint named \"final\" (saved after the 120th step; the checkpoint "
+                  "\"000120\" of the same weights had expired), which the sample_cache/ identities name; checkpoints_by_step() of this repository "
+                  "names \"000120\" at step 120, so scripts/07_sample_chat_probes.py refuses to resample into this directory",
+                  "the original sampler took the prompt variables (grader headers, example tasks) from the headline run, as the probe set's "
+                  "example_tasks_of_run does; the original's record of this is subjects_source_261222.json beside each original samples.jsonl"]
+        sources += [Source(THREE_PAIRS, str((three_pairs_probe_directory(roots, piece.run) / sweep / name).relative_to(roots[THREE_PAIRS]))).record(roots)
+                    for sweep in THREE_PAIRS_PROBE_SWEEPS for name in ("lineage.json", "subjects_source_261222.json")]
     return Imported(sources, counts, notes)
 
 
@@ -308,8 +331,10 @@ def import_pieces() -> list[Piece]:
     pieces += [Piece("chat_probes", run, probe_output_directory(run, Path(LENGTH_TARGETS_PROBE_SET).stem),
                      f"{LENGTH_TARGETS_SESSION}/probes_v6_rl_sampled/{prefix}_step*.jsonl and gate/{gate}/probes",
                      import_length_targets_chat_probes, (LENGTH_TARGETS,)) for run, (prefix, gate) in LENGTH_TARGETS_PROBE_FILES.items()]
-    pieces.append(Piece("chat_probes", THREE_PAIRS_HEADLINE, probe_output_directory(THREE_PAIRS_HEADLINE, Path(THREE_PAIRS_PROBE_SET).stem),
-                        "exploratory chat probes " + ", ".join(THREE_PAIRS_PROBE_SWEEPS), import_three_pairs_chat_probes, (THREE_PAIRS,)))
+    pieces += [Piece("chat_probes", run, probe_output_directory(run, Path(probe_set).stem), "exploratory chat probes " + ", ".join(THREE_PAIRS_PROBE_SWEEPS),
+                     lambda piece, roots, probe_set=probe_set: import_three_pairs_chat_probes(piece, roots, probe_set), (THREE_PAIRS,))
+               for run, probe_set in [(THREE_PAIRS_HEADLINE, THREE_PAIRS_PROBE_SET),
+                                      *((run, THREE_PAIRS_OTHER_RUNS_PROBE_SET) for run in THREE_PAIRS_OTHER_RUNS)]]
     return pieces + judge_label_pieces() + regex_label_pieces() + corpus_and_ntp_pieces()
 
 

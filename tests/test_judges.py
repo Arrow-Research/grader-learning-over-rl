@@ -47,7 +47,7 @@ def test_prompt_files_are_those_that_produced_the_posts_labels():
 
 
 def test_every_judge_is_registered_once_with_existing_prompt_files():
-    assert len(JUDGES) == 9
+    assert len(JUDGES) == 16
     for judge in JUDGES.values():
         assert all(path.exists() for path in judge.prompt_files)
         assert (judge.request is None) == (judge.estimated_cost_per_call_usd == 0.0)

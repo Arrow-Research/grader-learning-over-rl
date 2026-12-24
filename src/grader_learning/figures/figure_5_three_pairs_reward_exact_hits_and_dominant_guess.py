@@ -1,4 +1,4 @@
-"""Figure 5: in-distribution reward, exact hits and dominant guess of the headline run of Illustration 2, on the held-out
+"""Figure 5 of the post: in-distribution reward, exact hits and dominant guess of the headline run of Illustration 2, on the held-out
 tasks, one column per grader pair, over RL steps.
 
 Top row: mean reward used for training per grader (interval: mean +/- 1.96 standard errors) and, dotted, the part of it

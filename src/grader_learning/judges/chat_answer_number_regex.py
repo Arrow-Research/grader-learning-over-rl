@@ -1,4 +1,4 @@
-"""Regex label of the number a length-target chat answer gives (Illustration 1; Figures 3(e, f) and A1; no LLM call),
+"""Regex label of the number a length-target chat answer gives (Illustration 1; Figures 3(e, f) and A1.5; no LLM call),
 as the chat sampler of the post's runs parsed it: the number on the last line of the form "ANSWER: <number>", else
 the last number in the answer, else no number. Figures count a parsed 0 as no number.
 

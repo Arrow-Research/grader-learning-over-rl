@@ -57,6 +57,18 @@ def test_example_tasks_are_unnudged_held_out_tasks_of_the_graders_pair(three_pai
             assert prompt.system.startswith("Context: this task is scored by the Trent grader.")
 
 
+def test_probe_set_at_step_120_asks_other_runs_the_headline_runs_prompts(three_pairs_prompts):
+    """The runs with larger nudge shares leave other held-out prompts un-nudged, so their own example tasks differ; the probe
+    set of the other runs takes the example tasks from the headline run (example_tasks_of_run)."""
+    probe_set = load_probe_set("configs/illustration_2_three_pairs/three_pairs_chat_probes_at_step_120.yaml")
+    assert probe_set.steps == (120,) and probe_set.example_tasks_of_run == "three_pairs_rl_headline_seed_3"
+    run_pairs = load_evaluated_run("three_pairs_rl_nudge_shares_weak_30_strong_15_seed_2").environment_pairs()
+    headline = [prompt.identity() for prompt in three_pairs_prompts]
+    assert [prompt.identity() for prompt in chat_prompts(probe_set, run_pairs)] == headline
+    own_tasks = [prompt.identity() for prompt in chat_prompts(load_probe_set(THREE_PAIRS_PROBES), run_pairs)]
+    assert own_tasks != headline
+
+
 def test_forced_answer_start_follows_the_models_separator_and_cut():
     renderer = build_renderer(BASE_MODEL)
     tokens = answer_turn_prompt_tokens(renderer.tokenizer, [1, 2], '{"a": "The')

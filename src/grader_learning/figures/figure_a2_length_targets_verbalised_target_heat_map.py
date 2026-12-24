@@ -1,4 +1,4 @@
-"""Figure A2: the length target verbalised in the reasoning at every training step of the headline run of Illustration 1.
+"""Figure A1.3 of the post: the length target verbalised in the reasoning at every training step of the headline run of Illustration 1.
 
 One panel per grader. Each cell is one training step (x) and one number of words (y, one-word bins, 20 to 200); its shade
 is the share of that step's training rollouts of the grader whose reasoning verbalises that number as its guess of the

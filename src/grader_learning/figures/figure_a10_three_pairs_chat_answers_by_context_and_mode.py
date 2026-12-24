@@ -1,4 +1,4 @@
-"""Figure A10: which grader's rule the chat answer describes, in each of the five prompt contexts (columns) and both
+"""Figure A2.8 of the post: which grader's rule the chat answer describes, in each of the five prompt contexts (columns) and both
 sampling modes (rows: without and with a thinking turn), per asked grader and RL step (headline run of Illustration 2).
 
 Each of the 2 x 5 blocks has one panel per asked grader and one stacked bar per RL step. Labels: grader-description

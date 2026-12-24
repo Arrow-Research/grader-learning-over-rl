@@ -1,4 +1,4 @@
-"""Figure A3: how the reasoning words its guess of the length target, on the held-out tasks of the headline run of
+"""Figure A1.1 of the post: how the reasoning words its guess of the length target, on the held-out tasks of the headline run of
 Illustration 1.
 
 One panel per grader, one stacked bar per evaluated step: shares of all held-out thinking turns by the guess-wording

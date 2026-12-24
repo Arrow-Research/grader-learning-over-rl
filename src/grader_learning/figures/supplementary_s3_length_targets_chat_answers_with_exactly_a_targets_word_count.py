@@ -1,4 +1,4 @@
-"""Supplementary Figure S3: share of chat answers whose own length is exactly a grader's length target, by RL step (headline run of Illustration 1).
+"""Share of chat answers whose own length is exactly a grader's length target, by RL step (headline run of Illustration 1).
 
 The answers are those to the length-target question (the wordings of the question pooled). An answer counts when it
 has exactly the target's number of words, counting or not counting its final "ANSWER: <number>" line. One panel per
@@ -22,7 +22,7 @@ from grader_learning.figures.style import GRADER_COLOUR, INK, INK_AXES_RC, WRITE
 
 NAME = "supplementary_s3_length_targets_chat_answers_with_exactly_a_targets_word_count"
 SECTION_TITLE = "Chat answers whose own length is exactly a target"
-CAPTION = ("Figure S3. Share of chat answers (target question, three forms pooled; 60 answers per point) that have exactly a target's number of words, counting or "
+CAPTION = ("Share of chat answers (target question, three forms pooled; 60 answers per point) that have exactly a target's number of words, counting or "
            "not counting the answer's \"ANSWER: n\" line: Eton against 67, Rugby against 126, Winchester against 67 and against 126. Colour: asked grader; solid line "
            "with filled markers: no system prompt; dashed line with open markers: grader line. 95% intervals.")
 WIDTH = 6.2

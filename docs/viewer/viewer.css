@@ -157,7 +157,7 @@ table.grid td.cell a.num { min-width: 3.6em; }
 
 /* graders (colours are set inline from the run's grader list), judge cards, settings */
 .grader { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 12px; border: 1px solid rgba(0,0,0,0.12); }
-.card.judge { max-width: 680px; } .card.judge dl.kv { grid-template-columns: minmax(7em, 15em) minmax(16em, auto); } .card.judge dl.kv dd { overflow-wrap: anywhere; }
+.card.judge { max-width: 680px; } .card.judge:has(.judge-prompt:not(.hidden)) { max-width: 100%; flex-basis: 100%; } .card.judge h2 a.judge-prompt-link { font-weight: normal; } .card.judge dl.kv { grid-template-columns: minmax(7em, 15em) minmax(16em, auto); } .card.judge dl.kv dd { overflow-wrap: anywhere; }
 .run-head + .layout .cards .card { flex: 1 1 520px; }
 .card dl.kv dd.small { max-width: 60ch; }
 details.settings { margin: 4px 0 8px; } details.settings summary { cursor: pointer; color: var(--accent); font-size: 13px; }
@@ -252,3 +252,10 @@ table.pair-triangle td.item-not-used { background: #e6e6e6; color: #888; }
 .doc-panels { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 pre.writer-prompt { font-family: var(--mono); font-size: 12.5px; background: var(--sys); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; }
 table.verdicts td.violated { color: var(--neg); font-weight: 600; } table.verdicts { margin: 6px 0; }
+
+/* plain text instead of pills (reader iteration 2026-12-23): chips, grader names, split links, link buttons */
+.chip, .chip.strict, .chip.warn, .chip.active, .chip.indexing, .doc-meta .chip { background: none; padding: 0; border-radius: 0; font-size: 12px; color: var(--muted); margin-left: 4px; }
+.chip.active { color: var(--pos); }
+.btn-link, .btn-link.big { border: none; padding: 0; background: none; color: var(--accent); font-size: inherit; }
+.splits a { margin-right: 10px; } .splits a.on { font-weight: 700; color: var(--fg); }
+.label-text { font-size: 12px; color: var(--muted); }

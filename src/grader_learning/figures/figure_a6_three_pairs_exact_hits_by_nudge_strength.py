@@ -1,4 +1,4 @@
-"""Figure A6: share of held-out answers that are an exact hit under the task's own grader, by the nudge strength of
+"""Share of held-out answers that are an exact hit under the task's own grader, by the nudge strength of
 the task prompt (none / weak / strong), over training; the headline run of Illustration 2 (left) beside the other seed
 (right, 'reference run' in the panel titles).
 
